@@ -12,16 +12,11 @@ from src import config
 TONES = ("none", "gentle", "firm", "final")
 
 
-def reliability_scores(status: pd.DataFrame) -> pd.DataFrame:
-    """Score each customer from 0 (unreliable) to 1 (always on time).
+def _behaviour_table(status: pd.DataFrame) -> pd.DataFrame:
+    """Per-customer evidence count, average lateness, part-paid and disputed ratios.
 
-    raw   = 0.60 * (1 - min(avg_days_late, 90) / 90)
-          + 0.25 * (1 - part_paid_ratio)
-          + 0.15 * (1 - disputed_ratio)
-    score = (n * raw + 2 * 0.5) / (n + 2)   # shrink towards 0.5 when history is thin
-
-    Evidence (n) = settled invoices + open invoices already past due. Open invoices
-    that are not yet due say nothing about behaviour, so they are excluded.
+    Evidence = settled invoices + open invoices already past due. Open invoices that
+    are not yet due say nothing about behaviour, so they are excluded.
     """
     evidence = status[~status["is_open"] | (status["days_overdue"] > 0)]
     grouped = evidence.groupby("customer")
@@ -35,25 +30,36 @@ def reliability_scores(status: pd.DataFrame) -> pd.DataFrame:
     table["disputed_ratio"] = status.groupby("customer")["disputed"].mean()
     table = table.reindex(status["customer"].unique())
     table["evidence_invoices"] = table["evidence_invoices"].fillna(0).astype(int)
-    table = table.fillna({"avg_days_late": 0.0, "part_paid_ratio": 0.0, "disputed_ratio": 0.0})
+    return table.fillna({"avg_days_late": 0.0, "part_paid_ratio": 0.0, "disputed_ratio": 0.0})
 
-    lateness = 1 - table["avg_days_late"].clip(upper=config.LATENESS_CAP_DAYS) / config.LATENESS_CAP_DAYS
+
+def _shrunk_score(table: pd.DataFrame) -> pd.Series:
+    """Weighted raw score, shrunk towards the neutral prior when history is thin."""
+    cap = config.LATENESS_CAP_DAYS
+    lateness = 1 - table["avg_days_late"].clip(upper=cap) / cap
     raw = (
         config.W_LATENESS * lateness
         + config.W_PARTIAL * (1 - table["part_paid_ratio"])
         + config.W_DISPUTE * (1 - table["disputed_ratio"])
     )
     n = table["evidence_invoices"]
-    table["reliability"] = (
-        (n * raw + config.PRIOR_WEIGHT * config.PRIOR_SCORE) / (n + config.PRIOR_WEIGHT)
-    ).round(3)
+    return ((n * raw + config.PRIOR_WEIGHT * config.PRIOR_SCORE) / (n + config.PRIOR_WEIGHT)).round(3)
+
+
+def reliability_scores(status: pd.DataFrame) -> pd.DataFrame:
+    """Score each customer from 0 (unreliable) to 1 (always on time).
+
+    raw   = 0.60 * (1 - min(avg_days_late, 90) / 90)
+          + 0.25 * (1 - part_paid_ratio)
+          + 0.15 * (1 - disputed_ratio)
+    score = (n * raw + 2 * 0.5) / (n + 2)   # shrink towards 0.5 when history is thin
+    """
+    table = _behaviour_table(status)
+    table["reliability"] = _shrunk_score(table)
     table["why"] = [
-        f"Avg {late:.0f} days late; {part:.0%} part-paid; {disp:.0%} disputed; "
-        f"based on {count} invoice(s)"
-        for late, part, disp, count in zip(
-            table["avg_days_late"], table["part_paid_ratio"], table["disputed_ratio"], n,
-            strict=True,
-        )
+        f"Avg {row.avg_days_late:.0f} days late; {row.part_paid_ratio:.0%} part-paid; "
+        f"{row.disputed_ratio:.0%} disputed; based on {row.evidence_invoices} invoice(s)"
+        for row in table.itertuples()
     ]
     table.index.name = "customer"
     return table.reset_index()
@@ -98,6 +104,48 @@ def next_action(tone: str, max_age_days: int, days_overdue: int, msme_registered
     return "Call today; firm reminder every 3 days"
 
 
+QUEUE_COLUMNS = [
+    "rank", "customer", "outstanding", "disputed_amount", "days_overdue", "max_age_days",
+    "invoice_count", "oldest_invoice", "msmed_status", "reliability", "priority", "tone",
+    "next_action", "advance",
+]
+
+
+def _dues_by_customer(open_inv: pd.DataFrame) -> pd.DataFrame:
+    """Aggregate open invoices per customer; disputed money is kept separate."""
+    undisputed = open_inv[~open_inv["disputed"]]
+    oldest = open_inv.sort_values("age_days", ascending=False).groupby("customer").head(1)
+    dues = pd.DataFrame(index=open_inv["customer"].unique())
+    dues["outstanding"] = undisputed.groupby("customer")["balance"].sum()
+    dues["disputed_amount"] = open_inv[open_inv["disputed"]].groupby("customer")["balance"].sum()
+    dues["days_overdue"] = undisputed.groupby("customer")["days_overdue"].max()
+    dues["max_age_days"] = open_inv.groupby("customer")["age_days"].max()
+    dues["invoice_count"] = open_inv.groupby("customer").size()
+    dues["oldest_invoice"] = oldest.set_index("customer")["invoice_id"]
+    dues = dues.fillna({"outstanding": 0.0, "disputed_amount": 0.0})
+    # A customer whose only dues are disputed has nothing to chase yet.
+    dues["days_overdue"] = dues["days_overdue"].fillna(0).astype(int)
+    dues["max_age_days"] = dues["max_age_days"].astype(int)
+    return dues
+
+
+def _add_decisions(queue: pd.DataFrame, msme_registered: bool) -> pd.DataFrame:
+    """Priority, tone and next action for each customer row."""
+    rows = list(queue[["outstanding", "days_overdue", "max_age_days", "reliability"]].itertuples(index=False))
+    queue["priority"] = [priority_score(r.outstanding, r.days_overdue, r.reliability) for r in rows]
+    queue["tone"] = [
+        choose_tone(r.max_age_days, r.days_overdue, r.reliability) if r.outstanding > 0 else "none"
+        for r in rows
+    ]
+    queue["next_action"] = [
+        next_action(tone, r.max_age_days, r.days_overdue, msme_registered)
+        for tone, r in zip(queue["tone"], rows, strict=True)
+    ]
+    only_disputed = (queue["outstanding"] <= 0) & (queue["disputed_amount"] > 0)
+    queue.loc[only_disputed, "next_action"] = "Resolve the dispute before chasing payment"
+    return queue
+
+
 def build_call_queue(
     status: pd.DataFrame,
     reliability: pd.DataFrame,
@@ -107,51 +155,18 @@ def build_call_queue(
     """One row per customer with dues, ranked by priority (highest first)."""
     open_inv = status[status["is_open"]]
     if open_inv.empty:
-        return pd.DataFrame(
-            columns=["rank", "customer", "outstanding", "disputed_amount", "days_overdue",
-                     "max_age_days", "invoice_count", "oldest_invoice", "msmed_status",
-                     "reliability", "priority", "tone", "next_action", "advance"]
-        )
-    undisputed = open_inv[~open_inv["disputed"]]
-    oldest = open_inv.sort_values("age_days", ascending=False).groupby("customer").head(1)
-
-    queue = pd.DataFrame(index=open_inv["customer"].unique())
-    queue["outstanding"] = undisputed.groupby("customer")["balance"].sum()
-    queue["disputed_amount"] = open_inv[open_inv["disputed"]].groupby("customer")["balance"].sum()
-    queue["days_overdue"] = undisputed.groupby("customer")["days_overdue"].max()
-    queue["max_age_days"] = open_inv.groupby("customer")["age_days"].max()
-    queue["invoice_count"] = open_inv.groupby("customer").size()
-    queue["oldest_invoice"] = oldest.set_index("customer")["invoice_id"]
-    queue = queue.fillna({"outstanding": 0.0, "disputed_amount": 0.0})
-    # A customer whose only dues are disputed has nothing to chase yet.
-    queue["days_overdue"] = queue["days_overdue"].fillna(0).astype(int)
-    queue["max_age_days"] = queue["max_age_days"].astype(int)
-
+        return pd.DataFrame(columns=QUEUE_COLUMNS)
+    queue = _dues_by_customer(open_inv)
     rel = reliability.set_index("customer")["reliability"]
     queue["reliability"] = queue.index.map(rel).fillna(config.PRIOR_SCORE)
     queue["msmed_status"] = queue["max_age_days"].map(_window_label)
-    queue["priority"] = [
-        priority_score(o, d, r)
-        for o, d, r in zip(queue["outstanding"], queue["days_overdue"], queue["reliability"], strict=True)
-    ]
-    queue["tone"] = [
-        choose_tone(a, d, r)
-        for a, d, r in zip(queue["max_age_days"], queue["days_overdue"], queue["reliability"], strict=True)
-    ]
-    queue.loc[queue["outstanding"] <= 0, "tone"] = "none"
-    queue["next_action"] = [
-        next_action(t, a, d, msme_registered)
-        for t, a, d in zip(queue["tone"], queue["max_age_days"], queue["days_overdue"], strict=True)
-    ]
-    queue.loc[(queue["outstanding"] <= 0) & (queue["disputed_amount"] > 0), "next_action"] = (
-        "Resolve the dispute before chasing payment"
-    )
+    queue = _add_decisions(queue, msme_registered)
     queue["advance"] = queue.index.map(advances).fillna(0.0) if len(advances) else 0.0
     queue = queue.sort_values(["priority", "outstanding"], ascending=False)
     queue.index.name = "customer"
     queue = queue.reset_index()
     queue.insert(0, "rank", range(1, len(queue) + 1))
-    return queue
+    return queue[QUEUE_COLUMNS]
 
 
 def _window_label(max_age_days: int) -> str:
@@ -179,14 +194,8 @@ def credit_limit_for(reliability: float, base_limit: float) -> float:
     return round(base_limit * (config.LIMIT_MIN_MULTIPLIER + span * reliability), 2)
 
 
-def check_credit(
-    customer: str,
-    proposed_amount: float,
-    base_limit: float,
-    queue: pd.DataFrame,
-    reliability: pd.DataFrame,
-) -> CreditDecision:
-    """Decide whether a new credit sale is safe before it happens."""
+def _validate_credit_inputs(proposed_amount: float, base_limit: float) -> None:
+    """Reject amounts that cannot be a real order or limit."""
     if not math.isfinite(proposed_amount) or proposed_amount <= 0:
         raise ValueError("Proposed order amount must be a positive number.")
     if proposed_amount > config.MAX_AMOUNT:
@@ -194,37 +203,71 @@ def check_credit(
     if not math.isfinite(base_limit) or base_limit <= 0:
         raise ValueError("Standard credit limit must be a positive number.")
 
+
+@dataclass(frozen=True)
+class _CreditFacts:
+    """What we know about a customer's current dues."""
+
+    is_known: bool
+    score: float
+    open_balance: float
+    max_age: int
+    overdue: int
+
+
+def _credit_facts(customer: str, queue: pd.DataFrame, reliability: pd.DataFrame) -> _CreditFacts:
     rel_lookup = reliability.set_index("customer")["reliability"]
     row = queue[queue["customer"] == customer]
     is_known = customer in rel_lookup.index
-    score = float(rel_lookup[customer]) if is_known else config.PRIOR_SCORE
-    open_balance = float(row["outstanding"].sum() + row["disputed_amount"].sum()) if len(row) else 0.0
-    max_age = int(row["max_age_days"].max()) if len(row) else 0
-    overdue = int(row["days_overdue"].max()) if len(row) else 0
+    has_dues = len(row) > 0
+    return _CreditFacts(
+        is_known=is_known,
+        score=float(rel_lookup[customer]) if is_known else config.PRIOR_SCORE,
+        open_balance=float(row["outstanding"].sum() + row["disputed_amount"].sum()) if has_dues else 0.0,
+        max_age=int(row["max_age_days"].max()) if has_dues else 0,
+        overdue=int(row["days_overdue"].max()) if has_dues else 0,
+    )
 
-    limit = credit_limit_for(score, base_limit)
-    exposure = round(open_balance + proposed_amount, 2)
-    notes = [] if is_known else ["New customer — no payment history, neutral score used."]
 
-    stop: list[str] = []
-    if max_age > config.HARD_STOP_AGE_DAYS:
-        stop.append(f"Has dues older than {config.HARD_STOP_AGE_DAYS} days ({max_age} days).")
-    if overdue > config.HARD_STOP_OVERDUE_DAYS:
-        stop.append(f"Payment is {overdue} days overdue (limit {config.HARD_STOP_OVERDUE_DAYS}).")
+def _stop_reasons(facts: _CreditFacts, exposure: float, limit: float) -> list[str]:
+    reasons = []
+    if facts.max_age > config.HARD_STOP_AGE_DAYS:
+        reasons.append(f"Has dues older than {config.HARD_STOP_AGE_DAYS} days ({facts.max_age} days).")
+    if facts.overdue > config.HARD_STOP_OVERDUE_DAYS:
+        reasons.append(f"Payment is {facts.overdue} days overdue (limit {config.HARD_STOP_OVERDUE_DAYS}).")
     if exposure > limit:
-        stop.append(f"Exposure ₹{exposure:,.0f} exceeds the limit of ₹{limit:,.0f}.")
-    if stop:
-        return CreditDecision("STOP CREDIT", limit, exposure, score, notes + stop)
+        reasons.append(f"Exposure ₹{exposure:,.0f} exceeds the limit of ₹{limit:,.0f}.")
+    return reasons
 
-    caution: list[str] = []
+
+def _caution_reasons(facts: _CreditFacts, exposure: float, limit: float) -> list[str]:
+    reasons = []
     if exposure > config.CAUTION_UTILISATION * limit:
-        caution.append(f"Exposure uses {exposure / limit:.0%} of the limit — ask for part advance.")
-    if score < config.LOW_RELIABILITY:
-        caution.append(f"Low reliability score ({score:.2f}) — prefer part cash.")
-    if overdue > 0:
-        caution.append(f"Already {overdue} day(s) overdue on existing dues.")
-    if caution:
-        return CreditDecision("CAUTION", limit, exposure, score, notes + caution)
+        reasons.append(f"Exposure uses {exposure / limit:.0%} of the limit — ask for part advance.")
+    if facts.score < config.LOW_RELIABILITY:
+        reasons.append(f"Low reliability score ({facts.score:.2f}) — prefer part cash.")
+    if facts.overdue > 0:
+        reasons.append(f"Already {facts.overdue} day(s) overdue on existing dues.")
+    return reasons
 
+
+def check_credit(
+    customer: str,
+    proposed_amount: float,
+    base_limit: float,
+    queue: pd.DataFrame,
+    reliability: pd.DataFrame,
+) -> CreditDecision:
+    """Decide whether a new credit sale is safe before it happens (STOP > CAUTION > OK)."""
+    _validate_credit_inputs(proposed_amount, base_limit)
+    facts = _credit_facts(customer, queue, reliability)
+    limit = credit_limit_for(facts.score, base_limit)
+    exposure = round(facts.open_balance + proposed_amount, 2)
+    notes = [] if facts.is_known else ["New customer — no payment history, neutral score used."]
+
+    if stop := _stop_reasons(facts, exposure, limit):
+        return CreditDecision("STOP CREDIT", limit, exposure, facts.score, notes + stop)
+    if caution := _caution_reasons(facts, exposure, limit):
+        return CreditDecision("CAUTION", limit, exposure, facts.score, notes + caution)
     ok = f"Exposure ₹{exposure:,.0f} is within the limit of ₹{limit:,.0f}."
-    return CreditDecision("OK TO EXTEND", limit, exposure, score, notes + [ok])
+    return CreditDecision("OK TO EXTEND", limit, exposure, facts.score, notes + [ok])
