@@ -16,6 +16,7 @@ from src import config
 from src.cashflow import simulate_recovery, weekly_inflows
 from src.exporting import to_safe_csv
 from src.ingest import LedgerSchemaError
+from src.insights import msmed_meter, spotlight
 from src.pipeline import LedgerAnalysis, analyse_ledger
 from src.reminders import (
     LANGUAGES,
@@ -28,6 +29,7 @@ from src.reminders import (
     whatsapp_link,
 )
 from src.scoring import CreditDecision, check_credit, explain_priority
+from ui_style import apply_theme, hero_html, meter_html, reliability_badge, spotlight_html
 
 SAMPLE_PATH = Path(__file__).parent / "data" / "sample_ledger.csv"
 STATUS_LABEL = {"Breached": "⛔ Breached", "Approaching": "⚠️ Approaching", "Within": "✅ Within"}
@@ -139,7 +141,7 @@ def headline(result: LedgerAnalysis) -> None:
     open_inv = status[status["is_open"]]
     overdue = open_inv[open_inv["days_overdue"] > 0]["balance"].sum()
     breached = open_inv[open_inv["msmed_status"] == "Breached"]["balance"].sum()
-    cols = st.columns(5)
+    cols = st.columns(4)
     cols[0].metric(
         "Total outstanding",
         format_inr_short(open_inv["balance"].sum()),
@@ -149,24 +151,16 @@ def headline(result: LedgerAnalysis) -> None:
     cols[2].metric("Past 45 days", format_inr_short(breached), help=f"₹{format_inr(breached)}")
     expected = round(result.forecast["expected_amount"].sum())
     cols[3].metric("Expected in 30 days", format_inr_short(expected), help=f"₹{format_inr(expected)}")
-    cols[4].metric("Rows to fix", f"{len(result.rejected)} / {result.total_rows}")
 
 
 QUEUE_COLUMN_CONFIG = {
     "rank": "#",
     "customer": "Customer",
-    "outstanding": st.column_config.NumberColumn("Outstanding", format="₹ %.0f"),
+    "outstanding": st.column_config.NumberColumn("Due", format="₹ %.0f"),
     "days_overdue": "Days overdue",
-    "reliability": st.column_config.ProgressColumn(
-        "Reliability (0–1)", min_value=0.0, max_value=1.0, format="%.2f"
-    ),
+    "reliability_band": "Reliability",
     "window": "45-day window",
-    "priority_index": st.column_config.ProgressColumn(
-        "Priority (0–100)", min_value=0, max_value=100, format="%d"
-    ),
-    "tone_label": "Tone",
     "next_action": "Next action",
-    "disputed_amount": st.column_config.NumberColumn("Disputed", format="₹ %.0f"),
 }
 
 
@@ -176,12 +170,12 @@ def render_queue_table(queue: pd.DataFrame) -> None:
     queue["priority_index"] = (queue["priority"] / top * 100).round(0) if top > 0 else 0
     queue["window"] = queue["msmed_status"].map(STATUS_LABEL)
     queue["tone_label"] = queue["tone"].map(TONE_LABEL)
-    st.dataframe(
-        queue[list(QUEUE_COLUMN_CONFIG)], hide_index=True, width="stretch", column_config=QUEUE_COLUMN_CONFIG
-    )
+    queue["reliability_band"] = queue["reliability"].map(reliability_badge)
+    shown = queue[list(QUEUE_COLUMN_CONFIG)].assign(days_overdue=queue["days_overdue"].clip(lower=0))
+    st.dataframe(shown, hide_index=True, width="stretch", column_config=QUEUE_COLUMN_CONFIG)
     st.download_button(
         "Download call list (CSV)",
-        to_safe_csv(queue.drop(columns=["window", "tone_label"])),
+        to_safe_csv(queue.drop(columns=["window", "tone_label", "reliability_band"])),
         file_name="call_today.csv",
         mime="text/csv",
         help="Spreadsheet-safe CSV of today's ranked call list.",
@@ -258,22 +252,28 @@ def row_label(phone: str) -> str:
     return f"+91 ••••••{phone[-4:]}"
 
 
-def render_plan(plan: list[str]) -> None:
-    """Short, ordered action list so the owner knows what to do first."""
-    with st.container(border=True):
+def render_overview(result: LedgerAnalysis) -> None:
+    """Today's plan (what to do) beside the 45-day meter (how exposed you are)."""
+    left, right = st.columns([3, 2])
+    with left, st.container(border=True):
         st.subheader("Today's plan")
-        st.markdown("\n".join(f"{i}. {line}" for i, line in enumerate(plan, start=1)))
+        st.markdown("\n".join(f"{i}. {line}" for i, line in enumerate(result.plan, start=1)))
+    right.markdown(meter_html(msmed_meter(result.status)), unsafe_allow_html=True)
 
 
 def call_today_tab(result: LedgerAnalysis, shop: str, msme: bool) -> None:
     """Ranked queue plus reminder drafting."""
-    st.subheader("Who to call today")
-    st.caption("Priority = outstanding × days overdue × (1 − reliability). Disputed bills are excluded.")
+    st.subheader("📞 Aaj ka call list — who to call today")
+    st.caption(
+        "Ranked by ₹ due × days overdue × risk. Disputed bills are excluded; full detail is in the CSV."
+    )
     if result.queue.empty:
         st.success("No dues outstanding. 🎉")
         return
     queue = result.queue.copy()
     render_queue_table(queue)
+    with st.expander("🧾 How KhataPulse read your #1 customer", expanded=False):
+        st.markdown(spotlight_html(spotlight(result.queue, result.status)), unsafe_allow_html=True)
     render_reminder_drafter(queue, shop, msme)
 
 
@@ -493,7 +493,7 @@ def data_quality_tab(result: LedgerAnalysis, is_sample: bool) -> None:
 
 
 TAB_NAMES = [
-    "📞 Call today",
+    "📞 Aaj ka call list",
     "⏱️ 45-day watch",
     "🛡️ Credit check",
     "💰 Cash flow & what-if",
@@ -520,11 +520,8 @@ def render_tabs(result: LedgerAnalysis, inputs: Inputs) -> None:
 
 
 def main() -> None:
-    st.title("📒 KhataPulse")
-    st.write(
-        "Udhaar recovery desk for small businesses: know **who to call today**, protect the "
-        "**45-day MSME payment window**, and **stop risky credit** before it happens."
-    )
+    apply_theme()
+    st.markdown(hero_html(), unsafe_allow_html=True)
     inputs = sidebar()
     if inputs.data is None:
         st.info("Upload your ledger CSV in the sidebar, or switch to the sample ledger.")
@@ -536,7 +533,7 @@ def main() -> None:
         return
 
     headline(result)
-    render_plan(result.plan)
+    render_overview(result)
     render_tabs(result, inputs)
     st.caption(
         "Decision support only — not legal or financial advice. Your data stays in "

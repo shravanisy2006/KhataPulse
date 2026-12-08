@@ -6,4 +6,7 @@ gatherUsageStats = false
 
 [theme]
 base = "light"
-primaryColor = "#1F4E79"
+primaryColor = "#9A3412"
+backgroundColor = "#FBF9F5"
+secondaryBackgroundColor = "#F3EFE6"
+textColor = "#14171F"
