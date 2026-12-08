@@ -9,6 +9,7 @@ from streamlit.testing.v1 import AppTest
 
 from src import config
 from src.ingest import LedgerSchemaError
+from src.insights import call_first, todays_plan
 from src.pipeline import analyse_ledger
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -23,6 +24,13 @@ def test_sample_ledger_end_to_end() -> None:
     assert (result.status["balance"] >= 0).all()
     assert (result.status["paid"] <= result.status["amount"] + 0.01).all()
     assert result.forecast["expected_amount"].sum() <= result.status["balance"].sum()
+    # Today's plan: top callers first, then 45-day, stop-credit and dispute alerts.
+    top3 = ", ".join(result.queue["customer"].head(3))
+    assert result.plan[0].startswith(f"📞 Call {top3} first")
+    assert any("45-day limit" in line for line in result.plan)
+    assert any(line.startswith("🛑 Pause new credit") for line in result.plan)
+    assert todays_plan(result.queue.iloc[0:0], result.status) == ["✅ No dues outstanding."]
+    assert "Nothing is overdue" in call_first(result.queue.assign(priority=0.0))
 
 
 def test_file_with_no_valid_invoices_raises() -> None:
@@ -52,6 +60,10 @@ def test_app_renders_all_tabs_without_errors(app: AppTest) -> None:
     assert "₹" in app.code[0].value  # a reminder draft is shown
     # Offline-first: with no AI key the app says it is using verified templates.
     assert any("Offline template mode" in c.value for c in app.caption)
+    # Today's plan, rank explanation and one-click WhatsApp are shown.
+    assert any(s.value == "Today's plan" for s in app.subheader)
+    assert any(c.value.startswith("Why #1:") for c in app.caption)
+    assert len(app.get("link_button")) == 1
     # Error/fix view explains the deliberately broken demo rows.
     assert any("set aside" in w.value for w in app.warning)
     assert any("deliberately broken" in i.value for i in app.info)

@@ -1,4 +1,4 @@
-"""Udhaar Recovery Desk — Streamlit UI.
+"""KhataPulse (Udhaar Recovery Desk) — Streamlit UI.
 
 All business logic lives in `src/`; this file only collects inputs and renders.
 """
@@ -25,15 +25,16 @@ from src.reminders import (
     format_inr_short,
     gemini_configured,
     polish_with_gemini,
+    whatsapp_link,
 )
-from src.scoring import CreditDecision, check_credit
+from src.scoring import CreditDecision, check_credit, explain_priority
 
 SAMPLE_PATH = Path(__file__).parent / "data" / "sample_ledger.csv"
 STATUS_LABEL = {"Breached": "⛔ Breached", "Approaching": "⚠️ Approaching", "Within": "✅ Within"}
 TONE_LABEL = {"none": "— Not due", "gentle": "🙂 Gentle", "firm": "❗ Firm", "final": "⛔ Final notice"}
 MONEY = st.column_config.NumberColumn(format="₹ %.0f")
 
-st.set_page_config(page_title="Udhaar Recovery Desk", page_icon="📒", layout="wide")
+st.set_page_config(page_title="KhataPulse — Udhaar Recovery Desk", page_icon="📒", layout="wide")
 
 
 @st.cache_data(show_spinner="Reading your ledger…", max_entries=8)
@@ -80,7 +81,7 @@ def ledger_source() -> tuple[bytes | None, bool, date, str]:
     st.sidebar.download_button(
         "Download CSV template (sample)",
         SAMPLE_PATH.read_bytes(),
-        file_name="udhaar_template.csv",
+        file_name="khatapulse_template.csv",
         mime="text/csv",
         help="A sample ledger showing every supported column and format.",
     )
@@ -225,8 +226,35 @@ def render_reminder_drafter(queue: pd.DataFrame, shop: str, msme: bool) -> None:
     row = chase[chase["customer"] == customer].iloc[0]
     message = reminder_for(row, language, shop, msme)
     st.markdown(f"**Tone:** {TONE_LABEL[row['tone']]} · **Next action:** {row['next_action']}")
+    st.caption(
+        f"Why #{row['rank']}: "
+        + explain_priority(row["outstanding"], row["days_overdue"], row["reliability"])
+    )
     st.code(message, language=None, wrap_lines=True)
-    st.caption("Use the copy icon at the top-right of the box to paste into WhatsApp or SMS.")
+    render_send_options(message, str(row.get("phone", "")))
+
+
+def render_send_options(message: str, phone: str) -> None:
+    """Open WhatsApp with the reminder typed in; the owner reviews it and presses Send."""
+    target = f"{row_label(phone)}" if phone else "choose the contact in WhatsApp"
+    st.link_button(
+        "💬 Open in WhatsApp",
+        whatsapp_link(message, phone),
+        help="Opens WhatsApp with this reminder typed in. Nothing is sent until you press Send.",
+    )
+    st.caption(f"Sends to: {target}. Or use the copy icon on the message box for SMS.")
+
+
+def row_label(phone: str) -> str:
+    """Masked number so the full phone is not displayed on screen."""
+    return f"+91 ••••••{phone[-4:]}"
+
+
+def render_plan(plan: list[str]) -> None:
+    """Short, ordered action list so the owner knows what to do first."""
+    with st.container(border=True):
+        st.subheader("Today's plan")
+        st.markdown("\n".join(f"{i}. {line}" for i, line in enumerate(plan, start=1)))
 
 
 def call_today_tab(result: LedgerAnalysis, shop: str, msme: bool) -> None:
@@ -484,10 +512,10 @@ def render_tabs(result: LedgerAnalysis, inputs: Inputs) -> None:
 
 
 def main() -> None:
-    st.title("📒 Udhaar Recovery Desk")
+    st.title("📒 KhataPulse")
     st.write(
-        "Know **who to call today**, protect the **45-day MSME payment window**, and "
-        "**stop risky credit** before it happens — from your existing credit ledger."
+        "Udhaar recovery desk for small businesses: know **who to call today**, protect the "
+        "**45-day MSME payment window**, and **stop risky credit** before it happens."
     )
     inputs = sidebar()
     if inputs.data is None:
@@ -500,6 +528,7 @@ def main() -> None:
         return
 
     headline(result)
+    render_plan(result.plan)
     render_tabs(result, inputs)
     st.caption(
         "Decision support only — not legal or financial advice. Your data stays in "
