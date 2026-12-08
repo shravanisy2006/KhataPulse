@@ -23,7 +23,9 @@ def _ingest(
 def test_committed_sample_matches_generator(tmp_path: Path) -> None:
     out = tmp_path / "sample.csv"
     write_csv(build_rows(), out)
-    assert out.read_bytes() == (ROOT / "data" / "sample_ledger.csv").read_bytes()
+    # Compare line by line: Git may store the CSV with LF while Python writes CRLF.
+    committed = (ROOT / "data" / "sample_ledger.csv").read_text(encoding="utf-8").splitlines()
+    assert out.read_text(encoding="utf-8").splitlines() == committed
 
 
 def test_generator_is_deterministic_per_seed() -> None:
