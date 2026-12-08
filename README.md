@@ -1,10 +1,12 @@
-# 📒 Udhaar Recovery Desk
+# 📒 KhataPulse — Udhaar Recovery Desk
+
+[![CI](https://github.com/shravanisy2006/KhataPulse/actions/workflows/ci.yml/badge.svg)](https://github.com/shravanisy2006/KhataPulse/actions/workflows/ci.yml)
 
 **Live app:** https://YOUR-APP-NAME.streamlit.app  ← _replace after deploying_
 **Vertical:** Industries (business analytics · workflow automation · intelligent decision-making)
 **Hackathon:** Build Smarter Ecosystems (Hack2skill)
 
-Udhaar Recovery Desk turns a small business's messy credit ledger into a daily action plan.
+KhataPulse turns a small business's messy credit ledger into a daily action plan.
 It shows **who to call today**, **which bills are approaching or past the 45-day MSME payment
 limit**, **whether to give a customer more credit**, and **how much cash will come in over the
 next 30 days**.
@@ -19,9 +21,11 @@ tracked in a notebook or a spreadsheet and followed up from memory, so:
 - large or old dues slip through while the owner chases whoever they happen to remember;
 - the same unreliable buyers keep getting fresh credit, which increases the risk;
 - the owner has no idea how much cash will actually arrive this month;
-- the **MSMED Act, 2006 (Section 15)** says buyers must pay micro and small suppliers within
-  the agreed period, which can never be more than **45 days**. Small sellers rarely track this
-  window, so they lose their strongest legal leverage.
+- for **business-to-business** credit, the **MSMED Act, 2006 (Section 15)** says buyers must
+  pay Udyam-registered micro and small suppliers within the agreed period, which can never be
+  more than **45 days**. Small sellers rarely track this window, so they lose their strongest
+  legal leverage. (The Act does not cover credit given to households; for those customers the
+  app still prioritises and reminds, but never cites the Act.)
 
 Late payments tie up working capital: the owner has stock, rent and salaries to pay but their
 money sits with customers.
@@ -40,14 +44,28 @@ and suppliers. Anyone who sells on credit and is chasing receivables.
 anything. Accounting software is expensive and complex, isn't built around "who do I call
 today?", and doesn't warn about the 45-day window or stop risky credit before it is given.
 
+**Why not Khatabook or Vyapar?** Those apps are excellent *records*: they store udhaar and send
+a reminder when you tap a customer. KhataPulse is a *decision layer* that works on top of any
+such export:
+
+| Question the owner has | Bookkeeping apps | KhataPulse |
+|---|---|---|
+| Who should I call **first** today? | You scroll and guess | Ranked queue with "why #1" |
+| Should I give this buyer **more credit**? | No guidance | STOP / CAUTION / OK before the sale |
+| Which bills cross the **45-day MSME limit** this week? | Not tracked | 45-day watch and plan alert |
+| How much cash comes in **next month**? | Not forecast | 30-day forecast + what-if |
+| How harsh should this reminder be? | One generic message | Tone chosen from lateness and history, in EN/HI/MR |
+
 ## 3. Proposed solution
 
 A Streamlit web app. You upload your existing ledger as a CSV (or try the built-in sample) and get:
 
 | Feature | What it does |
 |---|---|
+| 🗒️ **Today's plan** | A short numbered list at the top: who to call first and the money that targets, bills crossing 45 days this week, customers to stop giving credit, disputes to resolve. |
 | 🧾 **Resilient ingestion** | Accepts messy real-world CSVs: ₹ symbols, commas, mixed date formats, different header names. Bad rows are **quarantined with a plain-language reason** instead of crashing the app. |
-| 📞 **Call Today queue** | Ranks customers by a transparent priority score and recommends a reminder tone and the next follow-up step. |
+| 📞 **Call Today queue** | Ranks customers by a transparent priority score, shows **"Why #N"** for each, and recommends a reminder tone and the next follow-up step. |
+| 💬 **One-click WhatsApp** | Opens WhatsApp with the reminder already typed in (straight to the customer's chat if a phone number is in the ledger). The owner reviews and presses Send — nothing is sent automatically. |
 | ✍️ **Reminder drafts** | Ready-to-send messages in **English, हिन्दी and मराठी**. Optional AI polish (Gemini) is fact-checked; if it fails, the app uses the template. |
 | ⏱️ **45-day MSMED watch** | Shows every open bill that is *approaching* (day 38–45) or has *breached* (day 45+) the window, with days left or days past. |
 | 🛡️ **Stop-credit guardrail** | Before a new credit sale it checks exposure against a reliability-adjusted limit and returns **STOP / CAUTION / OK**, with reasons. |
@@ -70,6 +88,7 @@ All rules live in `src/config.py`. All decisions are deterministic and unit-test
 | `txn_id` | optional | `UPI4512` | A repeated payment reference is rejected as a double entry |
 | `credit_days` | optional | `30` | Agreed credit period, 0–180, default 30 |
 | `disputed` | optional | `yes` / `no` | Disputed bills are not chased or forecast |
+| `phone` | optional | `+91 98765 43210` | Indian mobile for one-click WhatsApp; `Mobile`/`WhatsApp` headers also accepted |
 
 Common header spellings (`Bill No`, `Party`, `Amt`, `Type`…) are mapped automatically.
 
@@ -138,7 +157,14 @@ what-if         = Σ max(expected_amount, balance × recovery%)  for 31–45 and
 ```
 The scenario can never be lower than the baseline.
 
-### 4.9 Responsible AI
+### 4.9 Why rules, not a trained model?
+A small shop has a few hundred invoices, too few to train a reliable model, and an owner
+must be able to see *why* the app told them to stop someone's credit. So every decision is a
+transparent, tunable rule (weights in `src/config.py`) with Bayesian shrinkage for customers
+with thin history. Each decision is shown with its reason. A learned payment-date model is
+listed under future scope for when enough history exists.
+
+### 4.10 Responsible AI
 AI is **optional**. The deterministic template is always the source of truth. Gemini only
 rewords the message. The app accepts its output only if the exact ₹ amount and invoice number
 are still present; otherwise it keeps the template. Network errors and timeouts (10 s) also
@@ -157,7 +183,7 @@ fall back to the template.
 ## 6. Project structure
 
 ```
-udhaar-recovery-desk/
+KhataPulse/
 ├── app.py                     # Streamlit UI only (no business logic)
 ├── src/
 │   ├── config.py              # every threshold and weight in one place
@@ -165,6 +191,7 @@ udhaar-recovery-desk/
 │   ├── ledger.py              # payment matching, balances, ageing, 45-day window
 │   ├── scoring.py             # reliability, priority, tone, cadence, credit guardrail
 │   ├── cashflow.py            # 30-day forecast and what-if simulator
+│   ├── insights.py            # Today's plan: prioritised, plain-language actions
 │   ├── reminders.py           # EN/HI/MR templates, ₹ formatting, safe Gemini polish
 │   ├── exporting.py           # CSV export with formula-injection protection
 │   └── pipeline.py            # end-to-end orchestration
@@ -173,6 +200,7 @@ udhaar-recovery-desk/
 ├── scripts/generate_sample_data.py   # deterministic, tested demo-data generator
 ├── .streamlit/config.toml     # 5 MB upload cap, theme, telemetry off
 ├── ruff.toml                  # lint, type-hint and format rules
+├── .github/workflows/ci.yml   # runs ruff + all tests on every push
 ├── requirements.txt / requirements-dev.txt
 ├── .env.example               # optional GEMINI_API_KEY (never commit .env)
 └── README.md
@@ -188,6 +216,8 @@ udhaar-recovery-desk/
 | 30-day cash-flow forecast and what-if simulator | `src/cashflow.py` | `tests/test_cashflow_reminders_export.py` |
 | English / Hindi / Marathi reminders, optional Gemini polish with fallback | `src/reminders.py` | `tests/test_cashflow_reminders_export.py` |
 | Formula-injection-safe CSV export | `src/exporting.py` | `tests/test_cashflow_reminders_export.py` |
+| Today's plan (prioritised actions) | `src/insights.py` | `tests/test_pipeline_app.py` |
+| One-click WhatsApp link (URL-encoded, validated number) | `src/reminders.py` | `tests/test_cashflow_reminders_export.py` |
 | End-to-end orchestration | `src/pipeline.py` | `tests/test_pipeline_app.py` |
 | Dashboard UI (tabs, labels, help text, offline notice) | `app.py` | `tests/test_pipeline_app.py` (Streamlit `AppTest`) |
 | Deterministic demo data | `scripts/generate_sample_data.py` | `tests/test_sample_data.py` |
@@ -197,16 +227,17 @@ udhaar-recovery-desk/
 1. Open the live app. The **sample ledger** loads automatically (dated relative to 8 Dec 2026).
 2. Or choose **Upload my CSV** and upload your own ledger (download the template from the sidebar).
 3. Set your shop name, the "as of" date, whether you are Udyam-registered, and your standard credit limit.
-4. Use the tabs: **Call today → 45-day watch → Credit check → Cash flow & what-if → Ageing &
+4. Read **Today's plan** at the top. It tells you what to do first.
+5. Use the tabs: **Call today → 45-day watch → Credit check → Cash flow & what-if → Ageing &
    reliability → Data quality**.
-5. Copy a reminder with the copy icon and send it on WhatsApp or SMS. Download the call list
-   or the rows that need fixing as CSV.
+6. Press **💬 Open in WhatsApp** (or copy the reminder for SMS). Download the call list or the
+   rows that need fixing as CSV.
 
 ## 8. Running locally
 
 ```bash
-git clone https://github.com/<your-username>/udhaar-recovery-desk.git
-cd udhaar-recovery-desk
+git clone https://github.com/<your-username>/KhataPulse.git
+cd KhataPulse
 python -m venv .venv
 # Windows: .venv\Scripts\activate     macOS/Linux: source .venv/bin/activate
 pip install -r requirements-dev.txt
@@ -261,7 +292,7 @@ Streamlit widgets, the layout is responsive, and the theme is high-contrast and 
 
 ## 12. Limitations
 - CSV input only. There's no direct integration with Tally or billing apps yet, and no data is saved between sessions.
-- Reminders are drafted for copy-paste; they are not sent automatically (deliberately, so the owner stays in control).
+- WhatsApp opens with the reminder ready, but the owner presses Send. Nothing is sent automatically (deliberately, so the owner stays in control).
 - The forecast is rule-based, not a trained model. It is explainable but simple.
 - Decision support only. **Not legal or financial advice.**
 
@@ -270,4 +301,4 @@ WhatsApp Business API sending, a Tally/Vyapar import, per-customer custom limits
 payment-date model once enough history exists, and multi-user login.
 
 ---
-Built solo for *Build Smarter Ecosystems* — Industries vertical. All sample businesses are fictional.
+KhataPulse was built solo for *Build Smarter Ecosystems* — Industries vertical. All sample businesses are fictional.
