@@ -89,6 +89,18 @@ def test_column_aliases_and_missing_optional_columns() -> None:
     result = ingest_ledger(read_csv_bytes(data), pd.Timestamp("2026-12-08").date())
     assert result.invoices.loc[0, "credit_days"] == config.DEFAULT_CREDIT_DAYS
     assert not result.invoices.loc[0, "disputed"]
+    assert result.contacts.empty  # no phone column is fine
+
+    # Optional phone column ("Mobile" alias): +91/0 prefixes and separators are normalised.
+    data = (
+        b"Type,Bill No,Party,Date,Amt,Mobile\n"
+        b"invoice,B1,Asha,2026-11-01,500,+91 98765-43210\n"
+        b"invoice,B2,Ravi,2026-11-01,500,09876501234\n"
+        b"invoice,B3,Mira,2026-11-01,500,12345\n"
+    )
+    result = ingest_ledger(read_csv_bytes(data), pd.Timestamp("2026-12-08").date())
+    assert result.contacts.to_dict() == {"Asha": "9876543210", "Ravi": "9876501234"}
+    assert result.rejected.loc[0, "reason"] == "phone must be a 10-digit Indian mobile number"
 
 
 def test_missing_required_column_raises() -> None:

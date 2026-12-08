@@ -1,4 +1,4 @@
-"""Central constants and tunable business rules for Udhaar Recovery Desk.
+"""Central constants and tunable business rules for KhataPulse.
 
 Every threshold used by the decision logic lives here so the rules are easy to
 audit, explain and change without touching the algorithms.
@@ -28,7 +28,7 @@ MAX_CREDIT_DAYS = 180
 SAMPLE_REFERENCE_DATE = date(2026, 12, 8)
 
 REQUIRED_COLUMNS = ("txn_type", "invoice_id", "customer", "date", "amount")
-OPTIONAL_COLUMNS = ("txn_id", "credit_days", "disputed")
+OPTIONAL_COLUMNS = ("txn_id", "credit_days", "disputed", "phone")
 
 # Common header spellings mapped to the canonical schema.
 COLUMN_ALIASES = {
@@ -45,6 +45,9 @@ COLUMN_ALIASES = {
     "amt": "amount",
     "payment_id": "txn_id",
     "reference": "txn_id",
+    "mobile": "phone",
+    "phone_number": "phone",
+    "whatsapp": "phone",
 }
 
 # --- Ageing buckets (days since invoice date).
@@ -75,3 +78,7 @@ HARD_STOP_OVERDUE_DAYS = 60
 # --- Cash-flow forecast.
 CASHFLOW_HORIZON_DAYS = 30
 BUCKET_COLLECTION_FACTOR = {"0-30": 1.0, "31-45": 0.9, "46-90": 0.7, "90+": 0.4}
+
+# --- Today's plan.
+PLAN_TOP_CALLS = 3
+PLAN_LOOKAHEAD_DAYS = 7

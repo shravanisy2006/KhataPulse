@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import io
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import date
 
 import numpy as np
@@ -23,11 +23,12 @@ class LedgerSchemaError(ValueError):
 
 @dataclass(frozen=True)
 class IngestResult:
-    """Clean invoices, clean payments and the quarantined rows."""
+    """Clean invoices, clean payments, the quarantined rows and customer phone numbers."""
 
     invoices: pd.DataFrame
     payments: pd.DataFrame
     rejected: pd.DataFrame
+    contacts: pd.Series = field(default_factory=lambda: pd.Series(dtype=str))
 
 
 DATE_FORMATS = (
@@ -192,6 +193,21 @@ def _parse_disputed(raw: pd.Series, reasons: _Reasons) -> pd.Series:
     return text.isin(TRUE_VALUES)
 
 
+def parse_phones(raw: pd.Series) -> pd.Series:
+    """Normalise Indian mobile numbers to 10 digits; '' if blank, NaN if invalid."""
+    digits = raw.astype(str).str.replace(r"\D", "", regex=True)
+    digits = digits.str.replace(r"^(91|0)(?=\d{10}$)", "", regex=True)
+    valid = digits.str.fullmatch(r"[6-9]\d{9}").fillna(False).astype(bool)
+    return digits.where(valid | (digits == ""))
+
+
+def _parse_phone(raw: pd.Series, reasons: _Reasons) -> pd.Series:
+    """Optional WhatsApp number; an invalid one is rejected so it can be fixed."""
+    phones = parse_phones(raw)
+    reasons.flag(phones.isna(), "phone must be a 10-digit Indian mobile number")
+    return phones.fillna("")
+
+
 def _first_seen_duplicates(values: pd.Series, mask: pd.Series) -> pd.Series:
     """True for repeats of a value among the masked rows (first occurrence kept)."""
     repeats = pd.Series(False, index=values.index)
@@ -240,6 +256,8 @@ def _build_result(frame: pd.DataFrame, f: pd.DataFrame, reasons: _Reasons) -> In
     rejected = frame[~ok].copy()
     rejected.insert(0, "reason", reasons.values[~ok])
     rejected.insert(0, "source_row", f["source_row"][~ok])
+    with_phone = f[ok & (f["phone"] != "")]
+    contacts = with_phone.groupby("customer", sort=False)["phone"].first()
     return IngestResult(
         invoices=invoices[
             ["invoice_id", "customer", "invoice_date", "amount", "credit_days", "disputed", "source_row"]
@@ -248,6 +266,7 @@ def _build_result(frame: pd.DataFrame, f: pd.DataFrame, reasons: _Reasons) -> In
             ["txn_id", "invoice_id", "customer", "payment_date", "amount", "source_row"]
         ].reset_index(drop=True),
         rejected=rejected.reset_index(drop=True),
+        contacts=contacts,
     )
 
 
@@ -263,6 +282,7 @@ def ingest_ledger(raw: pd.DataFrame, as_of: date) -> IngestResult:
     is_invoice = fields["txn"] == "invoice"
     fields["credit_days"] = _parse_credit_days(frame["credit_days"], is_invoice, reasons)
     fields["disputed"] = _parse_disputed(frame["disputed"], reasons)
+    fields["phone"] = _parse_phone(frame["phone"], reasons)
     _check_duplicates(fields, reasons)
     _check_payment_links(fields, reasons)
     return _build_result(frame, fields, reasons)
