@@ -9,6 +9,7 @@ from dataclasses import dataclass, field
 import pandas as pd
 
 from src import config
+from src.reminders import format_inr
 
 TONES = ("none", "gentle", "firm", "final")
 
@@ -76,6 +77,17 @@ def priority_score(outstanding: float, days_overdue: float, reliability: float) 
         return 0.0
     risk = max(1.0 - reliability, config.RISK_FLOOR)
     return round(outstanding * days_overdue * risk, 2)
+
+
+def explain_priority(outstanding: float, days_overdue: int, reliability: float) -> str:
+    """Plain-language breakdown of the priority score shown next to each customer."""
+    if outstanding <= 0 or days_overdue <= 0:
+        return "Not overdue yet, so not ranked for calling."
+    risk = max(1.0 - reliability, config.RISK_FLOOR)
+    return (
+        f"₹{format_inr(round(outstanding))} outstanding × {days_overdue} days overdue "
+        f"× risk {risk:.2f} (reliability {reliability:.2f})"
+    )
 
 
 def choose_tone(max_age_days: int, days_overdue: int, reliability: float) -> str:

@@ -9,6 +9,7 @@ import pandas as pd
 
 from src.cashflow import forecast_inflows
 from src.ingest import ingest_ledger, read_csv_bytes
+from src.insights import todays_plan
 from src.ledger import allocate_payments, build_invoice_status
 from src.scoring import build_call_queue, reliability_scores
 
@@ -25,6 +26,7 @@ class LedgerAnalysis:
     notes: list[str]
     advances: pd.Series
     total_rows: int
+    plan: list[str]
 
 
 def analyse_ledger(data: bytes, as_of: date, msme_registered: bool) -> LedgerAnalysis:
@@ -41,6 +43,7 @@ def analyse_ledger(data: bytes, as_of: date, msme_registered: bool) -> LedgerAna
     status = build_invoice_status(clean.invoices, allocation, as_of)
     reliability = reliability_scores(status)
     queue = build_call_queue(status, reliability, allocation.advances, msme_registered)
+    queue["phone"] = queue["customer"].map(clean.contacts).fillna("")
     forecast = forecast_inflows(status, reliability, as_of)
     return LedgerAnalysis(
         status=status,
@@ -51,4 +54,5 @@ def analyse_ledger(data: bytes, as_of: date, msme_registered: bool) -> LedgerAna
         notes=allocation.notes,
         advances=allocation.advances,
         total_rows=len(raw),
+        plan=todays_plan(queue, status),
     )

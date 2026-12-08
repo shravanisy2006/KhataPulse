@@ -13,6 +13,7 @@ from src.scoring import (
     check_credit,
     choose_tone,
     credit_limit_for,
+    explain_priority,
     next_action,
     priority_score,
     reliability_scores,
@@ -107,6 +108,10 @@ def test_queue_excludes_disputed_and_ranks_by_priority(scored: tuple[pd.DataFram
     assert queue.iloc[0]["customer"] == "Bad"
     assert queue["rank"].tolist() == list(range(1, len(queue) + 1))
     assert queue.set_index("customer").loc["New", "tone"] == "none"
+    assert explain_priority(250000, 12, 0.7) == (
+        "₹2,50,000 outstanding × 12 days overdue × risk 0.30 (reliability 0.70)"
+    )
+    assert explain_priority(1000, 0, 0.7).startswith("Not overdue")
 
 
 def test_credit_limit_scales_with_reliability() -> None:
