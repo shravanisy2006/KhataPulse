@@ -150,102 +150,126 @@ class _Reasons:
         return self.values == ""
 
 
-def ingest_ledger(raw: pd.DataFrame, as_of: date) -> IngestResult:
-    """Validate a raw ledger and split it into invoices, payments and rejected rows."""
-    frame = normalise_columns(raw)
-    source_row = pd.Series(np.arange(len(frame)) + 2, index=frame.index)  # row 1 = header
-    reasons = _Reasons(frame.index)
-
-    txn = frame["txn_type"].str.lower().map(TXN_ALIASES)
+def _parse_fields(frame: pd.DataFrame) -> pd.DataFrame:
+    """Typed, cleaned view of the raw columns (one row per input row)."""
     customer = _clean_text(frame["customer"])
-    invoice_id = _clean_text(frame["invoice_id"]).str.upper()
-    txn_id = _clean_text(frame["txn_id"]).str.upper()
-    amount = parse_amounts(frame["amount"])
-    when = parse_dates(frame["date"])
-    is_invoice = txn == "invoice"
-
-    reasons.flag(txn.isna(), "Unknown txn_type (use 'invoice' or 'payment')")
-    reasons.flag(customer == "", "Customer name is missing")
-    reasons.flag(customer.str.len() > config.MAX_CUSTOMER_NAME_LEN, "Customer name is too long")
-    reasons.flag(is_invoice & (invoice_id == ""), "Invoice row has no invoice_id")
-    reasons.flag(invoice_id.str.len() > config.MAX_ID_LEN, "invoice_id is too long")
-    reasons.flag(amount.isna(), "Amount is not a valid positive number")
-    reasons.flag(amount <= 0, "Amount must be greater than zero")
-    reasons.flag(amount > config.MAX_AMOUNT, "Amount is unrealistically large")
-    reasons.flag(when.isna(), "Date not recognised (use DD-MM-YYYY or YYYY-MM-DD)")
-    reasons.flag(when > pd.Timestamp(as_of), "Date is in the future")
-    reasons.flag(when < pd.Timestamp(config.MIN_VALID_DATE), "Date is before the year 2000")
-
-    raw_days = frame["credit_days"]
-    days = pd.to_numeric(raw_days.where(raw_days != ""), errors="coerce")
-    bad_days = (raw_days != "") & (
-        days.isna() | (days < 0) | (days > config.MAX_CREDIT_DAYS) | (days % 1 != 0)
+    return pd.DataFrame(
+        {
+            "txn": frame["txn_type"].str.lower().map(TXN_ALIASES),
+            "customer": customer,
+            "customer_key": customer.str.casefold(),
+            "invoice_id": _clean_text(frame["invoice_id"]).str.upper(),
+            "txn_id": _clean_text(frame["txn_id"]).str.upper(),
+            "amount": parse_amounts(frame["amount"]),
+            "when": parse_dates(frame["date"]),
+            "source_row": np.arange(len(frame)) + 2,  # row 1 is the header
+        },
+        index=frame.index,
     )
-    reasons.flag(is_invoice & bad_days, "credit_days must be a whole number from 0 to 180")
-    credit_days = days.where(~bad_days).fillna(config.DEFAULT_CREDIT_DAYS).astype(int)
 
-    disputed_text = frame["disputed"].str.lower()
-    known = disputed_text.isin(TRUE_VALUES | FALSE_VALUES)
-    reasons.flag(~known, "disputed must be yes or no")
-    disputed = disputed_text.isin(TRUE_VALUES)
 
-    # Duplicate invoice ids among otherwise-valid invoices: keep the first one.
-    valid_invoice = reasons.ok & is_invoice
-    duplicate = pd.Series(False, index=frame.index)
-    duplicate.loc[valid_invoice] = invoice_id[valid_invoice].duplicated(keep="first")
-    reasons.flag(duplicate, "Duplicate invoice_id (first occurrence kept)")
+def _check_basic_fields(f: pd.DataFrame, reasons: _Reasons, as_of: date) -> None:
+    """Row-level checks that need no other rows."""
+    is_invoice = f["txn"] == "invoice"
+    reasons.flag(f["txn"].isna(), "Unknown txn_type (use 'invoice' or 'payment')")
+    reasons.flag(f["customer"] == "", "Customer name is missing")
+    reasons.flag(f["customer"].str.len() > config.MAX_CUSTOMER_NAME_LEN, "Customer name is too long")
+    reasons.flag(is_invoice & (f["invoice_id"] == ""), "Invoice row has no invoice_id")
+    reasons.flag(f["invoice_id"].str.len() > config.MAX_ID_LEN, "invoice_id is too long")
+    reasons.flag(f["amount"].isna(), "Amount is not a valid positive number")
+    reasons.flag(f["amount"] <= 0, "Amount must be greater than zero")
+    reasons.flag(f["amount"] > config.MAX_AMOUNT, "Amount is unrealistically large")
+    reasons.flag(f["when"].isna(), "Date not recognised (use DD-MM-YYYY or YYYY-MM-DD)")
+    reasons.flag(f["when"] > pd.Timestamp(as_of), "Date is in the future")
+    reasons.flag(f["when"] < pd.Timestamp(config.MIN_VALID_DATE), "Date is before the year 2000")
 
-    # Payments that repeat a non-empty reference are double entries.
-    valid_payment = reasons.ok & (txn == "payment")
-    has_ref = valid_payment & (txn_id != "")
-    repeat_ref = pd.Series(False, index=frame.index)
-    repeat_ref.loc[has_ref] = txn_id[has_ref].duplicated(keep="first")
-    reasons.flag(repeat_ref, "Duplicate payment reference (txn_id)")
 
-    # Cross-check payments that name an invoice.
-    valid_invoice = reasons.ok & is_invoice
-    keys = invoice_id[valid_invoice]
-    customer_of = dict(zip(keys, customer[valid_invoice].str.casefold(), strict=True))
-    date_of = dict(zip(keys, when[valid_invoice], strict=True))
-    linked = reasons.ok & (txn == "payment") & (invoice_id != "")
-    target_customer = invoice_id.map(customer_of)
-    target_date = pd.to_datetime(invoice_id.map(date_of))
+def _parse_credit_days(raw: pd.Series, is_invoice: pd.Series, reasons: _Reasons) -> pd.Series:
+    """Whole days 0-180; blank means the default credit period."""
+    days = pd.to_numeric(raw.where(raw != ""), errors="coerce")
+    bad = (raw != "") & (days.isna() | (days < 0) | (days > config.MAX_CREDIT_DAYS) | (days % 1 != 0))
+    reasons.flag(is_invoice & bad, "credit_days must be a whole number from 0 to 180")
+    return days.where(~bad).fillna(config.DEFAULT_CREDIT_DAYS).astype(int)
+
+
+def _parse_disputed(raw: pd.Series, reasons: _Reasons) -> pd.Series:
+    """yes/no style flag; anything else is rejected."""
+    text = raw.str.lower()
+    reasons.flag(~text.isin(TRUE_VALUES | FALSE_VALUES), "disputed must be yes or no")
+    return text.isin(TRUE_VALUES)
+
+
+def _first_seen_duplicates(values: pd.Series, mask: pd.Series) -> pd.Series:
+    """True for repeats of a value among the masked rows (first occurrence kept)."""
+    repeats = pd.Series(False, index=values.index)
+    repeats.loc[mask] = values[mask].duplicated(keep="first")
+    return repeats
+
+
+def _check_duplicates(f: pd.DataFrame, reasons: _Reasons) -> None:
+    """Duplicate invoice ids and repeated payment references."""
+    valid_invoice = reasons.ok & (f["txn"] == "invoice")
+    reasons.flag(
+        _first_seen_duplicates(f["invoice_id"], valid_invoice),
+        "Duplicate invoice_id (first occurrence kept)",
+    )
+    has_ref = reasons.ok & (f["txn"] == "payment") & (f["txn_id"] != "")
+    reasons.flag(_first_seen_duplicates(f["txn_id"], has_ref), "Duplicate payment reference (txn_id)")
+
+
+def _check_payment_links(f: pd.DataFrame, reasons: _Reasons) -> None:
+    """A payment that names an invoice must match that invoice's customer and date."""
+    valid_invoice = reasons.ok & (f["txn"] == "invoice")
+    invoices = f[valid_invoice]
+    # Plain dicts (not Series) so an empty invoice set still maps cleanly to NaN/NaT.
+    customer_of = dict(zip(invoices["invoice_id"], invoices["customer_key"], strict=True))
+    date_of = dict(zip(invoices["invoice_id"], invoices["when"], strict=True))
+    target_customer = f["invoice_id"].map(customer_of)
+    target_date = pd.to_datetime(f["invoice_id"].map(date_of))
+    linked = reasons.ok & (f["txn"] == "payment") & (f["invoice_id"] != "")
     reasons.flag(linked & target_customer.isna(), "Payment refers to an unknown invoice_id")
     reasons.flag(
-        linked & (target_customer != customer.str.casefold()),
+        linked & (target_customer != f["customer_key"]),
         "Payment customer does not match the invoice's customer",
     )
-    reasons.flag(linked & (when < target_date), "Payment is dated before its invoice")
+    reasons.flag(linked & (f["when"] < target_date), "Payment is dated before its invoice")
 
-    # Use one display name per customer (first spelling seen, case-insensitive).
-    key = customer.str.casefold()
-    display_name = customer.groupby(key).transform("first")
 
+def _build_result(frame: pd.DataFrame, f: pd.DataFrame, reasons: _Reasons) -> IngestResult:
+    """Split validated rows into invoices, payments and the quarantine table."""
     ok = reasons.ok
-    invoices = pd.DataFrame(
-        {
-            "invoice_id": invoice_id,
-            "customer": display_name,
-            "invoice_date": when,
-            "amount": amount.round(2),
-            "credit_days": credit_days,
-            "disputed": disputed,
-            "source_row": source_row,
-        }
-    )[ok & is_invoice].reset_index(drop=True)
-
-    payments = pd.DataFrame(
-        {
-            "txn_id": txn_id,
-            "invoice_id": invoice_id,
-            "customer": display_name,
-            "payment_date": when,
-            "amount": amount.round(2),
-            "source_row": source_row,
-        }
-    )[ok & (txn == "payment")].reset_index(drop=True)
-
+    f = f.assign(
+        customer=f["customer"].groupby(f["customer_key"]).transform("first"),  # one spelling
+        amount=f["amount"].round(2),
+    )
+    invoices = f[ok & (f["txn"] == "invoice")].rename(columns={"when": "invoice_date"})
+    payments = f[ok & (f["txn"] == "payment")].rename(columns={"when": "payment_date"})
     rejected = frame[~ok].copy()
     rejected.insert(0, "reason", reasons.values[~ok])
-    rejected.insert(0, "source_row", source_row[~ok])
-    return IngestResult(invoices=invoices, payments=payments, rejected=rejected.reset_index(drop=True))
+    rejected.insert(0, "source_row", f["source_row"][~ok])
+    return IngestResult(
+        invoices=invoices[
+            ["invoice_id", "customer", "invoice_date", "amount", "credit_days", "disputed", "source_row"]
+        ].reset_index(drop=True),
+        payments=payments[
+            ["txn_id", "invoice_id", "customer", "payment_date", "amount", "source_row"]
+        ].reset_index(drop=True),
+        rejected=rejected.reset_index(drop=True),
+    )
+
+
+def ingest_ledger(raw: pd.DataFrame, as_of: date) -> IngestResult:
+    """Validate a raw ledger and split it into invoices, payments and rejected rows.
+
+    Each row keeps the FIRST reason it fails, so the owner sees one clear fix per row.
+    """
+    frame = normalise_columns(raw)
+    fields = _parse_fields(frame)
+    reasons = _Reasons(frame.index)
+    _check_basic_fields(fields, reasons, as_of)
+    is_invoice = fields["txn"] == "invoice"
+    fields["credit_days"] = _parse_credit_days(frame["credit_days"], is_invoice, reasons)
+    fields["disputed"] = _parse_disputed(frame["disputed"], reasons)
+    _check_duplicates(fields, reasons)
+    _check_payment_links(fields, reasons)
+    return _build_result(frame, fields, reasons)
