@@ -1,0 +1,224 @@
+txn_type,invoice_id,customer,date,amount,txn_id,credit_days,disputed
+payment,INV-0028,Sai Krupa Kirana,23/11/2026,6130,UPI1027,,
+payment,INV-0031,Sai Krupa Kirana,2026-11-08,5970,UPI1031,,
+Payment,INV-0079,Royal Bakers,31/08/2026,6270,UPI1077,,
+Payment,INV-0040,Mahalaxmi Textiles,07 Oct 2026,53440,UPI1036,,
+Payment,,Om Sai Electricals,27-11-2026,47810,UPI1034,,
+invoice,INV-0005,Shree Ganesh Traders,07/10/2026,"₹23,280",,45,no
+invoice,INV-0043,Mahalaxmi Textiles,20 Jul 2026,53500,,15,no
+invoice,INV-0048,Deshmukh Auto Parts,06/11/2026,32590,,30,no
+payment,INV-0026,Sai Krupa Kirana,06/08/2026,8340,UPI1025,,
+receipt,INV-0111,Green Leaf Restaurant,2026-11-24,"₹21,200",UPI1101,,
+payment,INV-0091,Pune Fresh Mart,2026-08-11,10640,UPI1085,,
+payment,INV-0085,Pune Fresh Mart,21 Oct 2026,12300,UPI1079,,
+invoice,INV-0023,Sai Krupa Kirana,14 Oct 2026,"₹7,380",,30,no
+payment,INV-0112,Green Leaf Restaurant,21 Aug 2026,15920,UPI1102,,
+Payment,INV-0030,Sai Krupa Kirana,20/09/2026,"Rs. 3,940",UPI1029,,
+invoice,INV-0070,Kulkarni Medicals,23/06/2026,12020,,45,no
+invoice,INV-0017,Patil Hardware Stores,11 Nov 2026,29310,,30,no
+receipt,INV-0053,Deshmukh Auto Parts,26/09/2026,39700,UPI1050,,
+receipt,INV-0058,Jai Bhavani Caterers,2026-10-23,"₹3,390",UPI1057,,
+invoice,INV-0085,Pune Fresh Mart,03/09/2026,12300,,30,no
+invoice,INV-0082,Shivam Constructions,26 Aug 2026,98350,,15,no
+receipt,,Patil Hardware Stores,2026-09-26,18520,UPI1016,,
+invoice,INV-0034,Om Sai Electricals,2026-11-18,57080,,30,no
+invoice,INV-0097,Annapurna Mess,17-08-2026,3530,,15,no
+payment,INV-0043,Mahalaxmi Textiles,12 Sep 2026,53500,UPI1039,,
+invoice,INV-0040,Mahalaxmi Textiles,2026-07-26,53440,,30,no
+invoice,INV-0001,Shree Ganesh Traders,25-06-2026,12400,,30,no
+invoice,INV-0027,Sai Krupa Kirana,25 Jun 2026,8990,,30,no
+payment,INV-0006,Shree Ganesh Traders,2026-11-23,13150,UPI1006,,
+invoice,INV-0002,Shree Ganesh Traders,29 Jul 2026,"₹19,470",,30,no
+Payment,,Jai Bhavani Caterers,06-10-2026,11200,UPI1055,,
+invoice,INV-0093,Pune Fresh Mart,2026-10-29,16680,,30,no
+invoice,INV-0099,Annapurna Mess,16 Jul 2026,3370,,30,no
+receipt,INV-0089,Pune Fresh Mart,05 Sep 2026,8500,UPI1083,,
+invoice,INV-0094,Pune Fresh Mart,2026-11-22,8420,,45,no
+invoice,INV-0053,Deshmukh Auto Parts,01/08/2026,39700,,30,no
+invoice,INV-0092,Pune Fresh Mart,04-10-2026,16690,,30,no
+payment,INV-0001,Shree Ganesh Traders,2026-07-17,"₹12,400",UPI1001,,
+Payment,INV-0012,Patil Hardware Stores,18-11-2026,"₹26,820",UPI1011,,
+invoice,INV-0035,Om Sai Electricals,24 Aug 2026,48630,,30,no
+invoice,INV-0105,Vighnaharta Packaging,07 Jul 2026,37590,,30,yes
+invoice,INV-0026,Sai Krupa Kirana,2026-06-26,"₹8,340",,45,no
+invoice,INV-0063,Kulkarni Medicals,08 Aug 2026,10930,,45,no
+payment,INV-0092,Pune Fresh Mart,2026-11-04,"Rs. 16,690",UPI1086,,
+Payment,INV-0096,Annapurna Mess,24 Oct 2026,2230,UPI1090,,
+Payment,INV-0099,Annapurna Mess,09/09/2026,3370,UPI1093,,
+Payment,INV-0088,Pune Fresh Mart,2026-07-30,"₹15,110",UPI1082,,
+invoice,INV-0089,Pune Fresh Mart,21 Jul 2026,8500,,45,no
+payment,,Jai Bhavani Caterers,03 Oct 2026,6160,UPI1056,,
+invoice,INV-0077,Royal Bakers,26/06/2026,9070,,15,no
+invoice,INV-0109,Green Leaf Restaurant,21/08/2026,"₹13,310",,45,no
+payment,,Shree Ganesh Traders,02/10/2026,11930,UPI1004,,
+receipt,INV-0071,Kulkarni Medicals,15/08/2026,9560,UPI1069,,
+payment,,Sai Krupa Kirana,25/07/2026,"Rs. 9,080",UPI1022,,
+invoice,INV-0004,Shree Ganesh Traders,31/08/2026,11930,,30,no
+invoice,INV-0020,Sai Krupa Kirana,06 Oct 2026,4760,,45,no
+invoice,INV-0056,Jai Bhavani Caterers,11-08-2026,"Rs. 11,430",,30,no
+payment,INV-0060,Jai Bhavani Caterers,28-09-2026,"Rs. 4,350",UPI1061,,
+Payment,INV-0044,Mahalaxmi Textiles,29 Nov 2026,46140,UPI1040,,
+receipt,INV-0022,Sai Krupa Kirana,10/11/2026,6000,UPI1020,,
+payment,INV-0002,Shree Ganesh Traders,15-08-2026,19470,UPI1002,,
+payment,INV-0082,Shivam Constructions,23/11/2026,61050,UPI1078,,
+invoice,INV-0029,Sai Krupa Kirana,23-08-2026,8960,,30,no
+receipt,INV-0059,Jai Bhavani Caterers,25 Oct 2026,"Rs. 8,780",UPI1059,,
+invoice,INV-0014,Patil Hardware Stores,03-07-2026,24400,,30,no
+invoice,INV-0084,Shivam Constructions,21-09-2026,103370,,45,yes
+invoice,INV-0028,Sai Krupa Kirana,2026-10-29,6130,,15,no
+invoice,INV-0055,Deshmukh Auto Parts,24/08/2026,35760,,30,no
+payment,INV-0057,Jai Bhavani Caterers,16/09/2026,"₹8,140",UPI1054,,
+Payment,INV-0051,Deshmukh Auto Parts,06-10-2026,13900,UPI1047,,
+invoice,INV-0096,Annapurna Mess,25 Aug 2026,"₹4,890",,15,no
+payment,INV-0030,Sai Krupa Kirana,10-10-2026,"₹4,130",UPI1030,,
+invoice,INV-0054,Deshmukh Auto Parts,26 Jul 2026,42110,,15,no
+invoice,INV-0104,Vighnaharta Packaging,30 Jun 2026,24310,,15,no
+payment,INV-0025,Sai Krupa Kirana,02-09-2026,"Rs. 5,370",UPI1023,,
+Payment,INV-0060,Jai Bhavani Caterers,08 Sep 2026,4720,UPI1060,,
+invoice,INV-0031,Sai Krupa Kirana,17/10/2026,5970,,30,no
+payment,INV-0021,Sai Krupa Kirana,2026-10-25,3090,UPI1019,,
+receipt,INV-0074,Royal Bakers,04 Aug 2026,"₹10,800",UPI1072,,
+invoice,INV-0036,Om Sai Electricals,05/12/2026,35410,,30,no
+receipt,INV-0015,Patil Hardware Stores,06 Oct 2026,"₹8,110",UPI1015,,
+invoice,INV-0030,Sai Krupa Kirana,2026-08-22,8070,,30,no
+Payment,INV-0073,Royal Bakers,18 Nov 2026,8250,UPI1071,,
+invoice,INV-0042,Mahalaxmi Textiles,26/09/2026,"Rs. 52,350",,30,no
+invoice,INV-0110,Green Leaf Restaurant,08/07/2026,14730,,15,no
+invoice,INV-0016,Patil Hardware Stores,02 Nov 2026,30650,,45,no
+payment,INV-0101,Annapurna Mess,01-10-2026,6640,UPI1095,,
+invoice,INV-0025,Sai Krupa Kirana,2026-08-15,8240,,30,no
+payment,,Sai Krupa Kirana,06/08/2026,8990,UPI1026,,
+payment,INV-0003,Shree Ganesh Traders,03 Oct 2026,14800,UPI1003,,
+receipt,,Sai Krupa Kirana,04/10/2026,8960,UPI1028,,
+invoice,INV-0071,Kulkarni Medicals,05/07/2026,9560,,30,no
+receipt,INV-0087,Pune Fresh Mart,07-12-2026,11570,UPI1081,,
+invoice,INV-0047,Deshmukh Auto Parts,07/08/2026,"₹19,080",,15,no
+invoice,INV-0064,Kulkarni Medicals,29/11/2026,6390,,15,no
+invoice,INV-0074,Royal Bakers,22-06-2026,10800,,45,no
+receipt,INV-0059,Jai Bhavani Caterers,05 Oct 2026,10250,UPI1058,,
+Payment,,Annapurna Mess,04/10/2026,2660,UPI1089,,
+invoice,INV-0041,Mahalaxmi Textiles,18 Jul 2026,52620,,30,no
+invoice,INV-0086,Pune Fresh Mart,30 Oct 2026,14440,,30,no
+invoice,INV-0065,Kulkarni Medicals,14 Aug 2026,12660,,30,no
+invoice,INV-0057,Jai Bhavani Caterers,08-07-2026,"Rs. 19,340",,30,no
+Payment,INV-0062,Kulkarni Medicals,06/08/2026,10180,UPI1062,,
+payment,INV-0069,Kulkarni Medicals,29 Jul 2026,11770,UPI1067,,
+receipt,,Pune Fresh Mart,16/10/2026,7510,UPI1084,,
+Payment,INV-0035,Om Sai Electricals,20 Oct 2026,48630,UPI1033,,
+Payment,,Vighnaharta Packaging,2026-07-29,"Rs. 24,310",UPI1097,,
+receipt,INV-0055,Deshmukh Auto Parts,26/09/2026,35760,UPI1052,,
+invoice,INV-0037,Om Sai Electricals,23/10/2026,"₹47,340",,30,no
+invoice,INV-0062,Kulkarni Medicals,28-06-2026,10180,,30,no
+Payment,INV-0075,Royal Bakers,30 Nov 2026,7240,UPI1073,,
+invoice,INV-0007,Shree Ganesh Traders,25/08/2026,"₹14,660",,30,no
+invoice,INV-0072,Royal Bakers,24 Sep 2026,9210,,45,no
+invoice,INV-0068,Kulkarni Medicals,2026-10-18,"₹9,640",,45,no
+invoice,INV-0021,Sai Krupa Kirana,11/08/2026,"₹5,380",,45,no
+invoice,INV-0106,Vighnaharta Packaging,21-11-2026,23030,,30,no
+payment,,Vighnaharta Packaging,08-10-2026,"₹33,160",UPI1096,,
+receipt,INV-0009,Shree Ganesh Traders,2026-11-29,13000,UPI1009,,
+payment,INV-0015,Patil Hardware Stores,16/09/2026,"₹10,010",UPI1014,,
+invoice,INV-0111,Green Leaf Restaurant,17-10-2026,"₹21,200",,30,no
+invoice,INV-0032,Om Sai Electricals,30 Sep 2026,"Rs. 31,200",,30,yes
+payment,INV-0076,Royal Bakers,21 Aug 2026,9160,UPI1074,,
+receipt,INV-0063,Kulkarni Medicals,16/09/2026,10930,UPI1063,,
+payment,INV-0023,Sai Krupa Kirana,10 Nov 2026,7380,UPI1021,,
+invoice,INV-0015,Patil Hardware Stores,2026-08-12,18120,,30,no
+invoice,INV-0095,Pune Fresh Mart,2026-07-27,12900,,45,no
+invoice,INV-0090,Pune Fresh Mart,25 Sep 2026,7510,,30,no
+receipt,INV-0070,Kulkarni Medicals,05-08-2026,12020,UPI1068,,
+receipt,,Kulkarni Medicals,06 Sep 2026,6370,UPI1065,,
+invoice,INV-0003,Shree Ganesh Traders,09/09/2026,"₹14,800",,30,no
+invoice,INV-0049,Deshmukh Auto Parts,2026-11-06,37890,,30,no
+invoice,INV-0067,Kulkarni Medicals,11 Aug 2026,6370,,30,no
+receipt,INV-0056,Jai Bhavani Caterers,03 Nov 2026,"Rs. 11,430",UPI1053,,
+invoice,INV-0102,Vighnaharta Packaging,25-08-2026,24920,,15,yes
+invoice,INV-0018,Patil Hardware Stores,2026-11-20,"₹23,970",,30,no
+invoice,INV-0101,Annapurna Mess,18/08/2026,"₹6,640",,15,no
+invoice,INV-0051,Deshmukh Auto Parts,02 Sep 2026,20310,,30,no
+payment,,Annapurna Mess,11/11/2026,5890,UPI1092,,
+invoice,INV-0091,Pune Fresh Mart,2026-06-23,10640,,45,no
+invoice,INV-0019,Patil Hardware Stores,13-08-2026,18520,,30,no
+Payment,INV-0052,Deshmukh Auto Parts,16 Sep 2026,"Rs. 37,810",UPI1049,,
+receipt,INV-0108,Vighnaharta Packaging,17 Oct 2026,24990,UPI1098,,
+payment,,Deshmukh Auto Parts,08-09-2026,"₹13,030",UPI1043,,
+Payment,,Sai Krupa Kirana,26/11/2026,4760,UPI1017,,
+payment,INV-0011,Patil Hardware Stores,21-09-2026,15670,UPI1010,,
+payment,INV-0095,Pune Fresh Mart,2026-09-20,12900,UPI1088,,
+Payment,INV-0093,Pune Fresh Mart,2026-12-02,"₹16,680",UPI1087,,
+receipt,,Om Sai Electricals,22-10-2026,39860,UPI1032,,
+invoice,INV-0083,Shivam Constructions,31 Oct 2026,"₹132,310",,15,no
+invoice,INV-0100,Annapurna Mess,11-07-2026,5230,,30,no
+invoice,INV-0073,Royal Bakers,05 Oct 2026,"₹8,250",,30,no
+payment,INV-0013,Patil Hardware Stores,29/07/2026,35300,UPI1012,,
+invoice,INV-0045,Mahalaxmi Textiles,28 Aug 2026,47790,,45,no
+invoice,INV-0009,Shree Ganesh Traders,07 Nov 2026,13000,,30,no
+Payment,INV-0045,Mahalaxmi Textiles,2026-11-10,"₹47,790",UPI1041,,
+payment,,Shree Ganesh Traders,10-09-2026,14660,UPI1007,,
+invoice,INV-0078,Royal Bakers,15-11-2026,8480,,45,no
+invoice,INV-0046,Mahalaxmi Textiles,18/08/2026,38970,,45,no
+payment,INV-0054,Deshmukh Auto Parts,2026-08-22,"Rs. 42,110",UPI1051,,
+invoice,INV-0052,Deshmukh Auto Parts,21/07/2026,"Rs. 37,810",,45,no
+invoice,INV-0039,Om Sai Electricals,2026-08-29,41810,,30,no
+payment,INV-0050,Deshmukh Auto Parts,23/09/2026,13840,UPI1046,,
+invoice,INV-0050,Deshmukh Auto Parts,11-07-2026,"₹35,400",,45,no
+invoice,INV-0022,Sai Krupa Kirana,2026-10-06,6000,,30,no
+invoice,INV-0080,Shivam Constructions,20 Sep 2026,133340,,45,no
+payment,INV-0068,Kulkarni Medicals,2026-11-19,9640,UPI1066,,
+invoice,INV-0069,Kulkarni Medicals,2026-07-03,11770,,30,no
+invoice,INV-0088,Pune Fresh Mart,2026-06-26,"₹15,110",,30,no
+invoice,INV-0058,Jai Bhavani Caterers,02 Aug 2026,9550,,15,no
+invoice,INV-0033,Om Sai Electricals,16-09-2026,"Rs. 39,860",,15,no
+invoice,INV-0098,Annapurna Mess,16 Sep 2026,"₹5,890",,30,no
+invoice,INV-0024,Sai Krupa Kirana,14/07/2026,"₹9,080",,15,no
+invoice,INV-0103,Vighnaharta Packaging,11/08/2026,33160,,30,no
+payment,INV-0100,Annapurna Mess,31/08/2026,5230,UPI1094,,
+invoice,INV-0012,Patil Hardware Stores,25 Oct 2026,"₹26,820",,15,no
+Payment,INV-0046,Mahalaxmi Textiles,12/11/2026,38970,UPI1042,,
+Payment,INV-0014,Patil Hardware Stores,05 Aug 2026,24400,UPI1013,,
+receipt,INV-0097,Annapurna Mess,2026-10-06,"Rs. 3,530",UPI1091,,
+Payment,,Shree Ganesh Traders,2026-09-02,14580,UPI1008,,
+Payment,,Sai Krupa Kirana,05-10-2026,"₹2,290",UPI1018,,
+Payment,,Kulkarni Medicals,09 Sep 2026,"Rs. 12,660",UPI1064,,
+invoice,INV-0061,Jai Bhavani Caterers,24-09-2026,16270,,45,no
+invoice,INV-0079,Royal Bakers,10 Aug 2026,6270,,15,no
+invoice,INV-0044,Mahalaxmi Textiles,06 Sep 2026,46140,,45,no
+receipt,INV-0025,Sai Krupa Kirana,22/09/2026,"₹2,870",UPI1024,,
+invoice,INV-0087,Pune Fresh Mart,04/11/2026,"₹11,570",,30,no
+invoice,INV-0075,Royal Bakers,30/10/2026,"Rs. 7,240",,30,no
+invoice,INV-0112,Green Leaf Restaurant,28/06/2026,15920,,45,no
+invoice,INV-0006,Shree Ganesh Traders,04-10-2026,13150,,45,no
+Payment,INV-0072,Royal Bakers,12-11-2026,9210,UPI1070,,
+invoice,INV-0076,Royal Bakers,2026-06-28,9160,,45,no
+invoice,INV-0108,Vighnaharta Packaging,06 Sep 2026,24990,,15,no
+receipt,INV-0051,Deshmukh Auto Parts,26/10/2026,6410,UPI1048,,
+Payment,INV-0109,Green Leaf Restaurant,2026-10-17,"₹13,310",UPI1099,,
+receipt,INV-0077,Royal Bakers,17-08-2026,"₹3,460",UPI1076,,
+invoice,INV-0081,Shivam Constructions,06/10/2026,"₹108,610",,30,no
+invoice,INV-0013,Patil Hardware Stores,2026-07-13,35300,,15,no
+Payment,INV-0086,Pune Fresh Mart,2026-11-27,"Rs. 14,440",UPI1080,,
+invoice,INV-0011,Patil Hardware Stores,11-08-2026,15670,,30,no
+Payment,INV-0039,Om Sai Electricals,27-10-2026,"₹41,810",UPI1035,,
+receipt,INV-0050,Deshmukh Auto Parts,2026-09-03,21560,UPI1045,,
+payment,INV-0110,Green Leaf Restaurant,2026-07-27,14730,UPI1100,,
+payment,INV-0005,Shree Ganesh Traders,14-11-2026,23280,UPI1005,,
+invoice,INV-0059,Jai Bhavani Caterers,2026-07-14,19030,,15,no
+invoice,INV-0060,Jai Bhavani Caterers,30-06-2026,9070,,15,no
+payment,INV-0042,Mahalaxmi Textiles,02 Dec 2026,30240,UPI1038,,
+invoice,INV-0010,Shree Ganesh Traders,06/11/2026,"₹20,620",,30,no
+invoice,INV-0066,Kulkarni Medicals,09 Nov 2026,"Rs. 12,220",,30,no
+payment,,Deshmukh Auto Parts,28-09-2026,"₹6,050",UPI1044,,
+invoice,INV-0008,Shree Ganesh Traders,21 Jul 2026,14580,,45,no
+Payment,INV-0077,Royal Bakers,28 Jul 2026,"₹5,610",UPI1075,,
+invoice,INV-0038,Om Sai Electricals,06-10-2026,"₹47,810",,30,no
+invoice,INV-0107,Vighnaharta Packaging,05 Nov 2026,23030,,45,no
+Payment,INV-0041,Mahalaxmi Textiles,18 Sep 2026,52620,UPI1037,,
+invoice,INV-0003,Shree Ganesh Traders,05-11-2026,9000,,30,no
+invoice,INV-9001,Royal Bakers,2026-12-20,"4,500",,30,no
+payment,INV-7777,Patil Hardware Stores,01/12/2026,5000,UPI9001,,
+invoice,INV-9002,Sai Krupa Kirana,2026-11-20,abc,,30,no
+invoice,INV-9003,,2026-11-21,3200,,30,no
+@SUM(1+1),INV-9004,Royal Bakers,2026-11-22,1500,,,
+payment,,Kulkarni Medicals,31/02/2026,2000,UPI9002,,
+invoice,INV-9005,Pune Fresh Mart,2026-10-10,-500,,30,no
+payment,,Green Leaf Restaurant,2026-12-06,25000,UPI9003,,
