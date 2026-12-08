@@ -21,3 +21,11 @@ def to_safe_csv(frame: pd.DataFrame) -> bytes:
         if not pd.api.types.is_numeric_dtype(safe[column]):
             safe[column] = safe[column].map(neutralise_cell)
     return safe.to_csv(index=False).encode("utf-8-sig")
+
+
+def try_safe_csv(frame: pd.DataFrame) -> bytes | None:
+    """`to_safe_csv`, or None if the table cannot be exported (caller shows a message)."""
+    try:
+        return to_safe_csv(frame)
+    except (ValueError, TypeError, UnicodeEncodeError):
+        return None

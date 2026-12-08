@@ -9,12 +9,13 @@ from dataclasses import dataclass
 from datetime import date
 from pathlib import Path
 
+import numpy as np
 import pandas as pd
 import streamlit as st
 
 from src import config
 from src.cashflow import simulate_recovery, weekly_inflows
-from src.exporting import to_safe_csv
+from src.exporting import try_safe_csv
 from src.ingest import LedgerSchemaError
 from src.insights import msmed_meter, spotlight
 from src.pipeline import LedgerAnalysis, analyse_ledger
@@ -40,7 +41,7 @@ st.set_page_config(page_title="KhataPulse — Udhaar Recovery Desk", page_icon="
 
 
 # Bump when LedgerAnalysis gains or changes fields, so a redeploy never serves stale cached results.
-CACHE_VERSION = 2
+CACHE_VERSION = 3
 
 
 @st.cache_data(show_spinner="Reading your ledger…", max_entries=8)
@@ -164,6 +165,15 @@ QUEUE_COLUMN_CONFIG = {
 }
 
 
+def safe_download(label: str, frame: pd.DataFrame, file_name: str, help_text: str) -> None:
+    """Formula-injection-safe CSV download; a failed export shows a message instead of crashing."""
+    payload = try_safe_csv(frame)
+    if payload is None:
+        st.error(f"Could not prepare {file_name}. The table is still shown above.")
+        return
+    st.download_button(label, payload, file_name=file_name, mime="text/csv", help=help_text)
+
+
 def render_queue_table(queue: pd.DataFrame) -> None:
     """Ranked call list with readable labels and a safe CSV download."""
     top = queue["priority"].max()
@@ -173,12 +183,11 @@ def render_queue_table(queue: pd.DataFrame) -> None:
     queue["reliability_band"] = queue["reliability"].map(reliability_badge)
     shown = queue[list(QUEUE_COLUMN_CONFIG)].assign(days_overdue=queue["days_overdue"].clip(lower=0))
     st.dataframe(shown, hide_index=True, width="stretch", column_config=QUEUE_COLUMN_CONFIG)
-    st.download_button(
+    safe_download(
         "Download call list (CSV)",
-        to_safe_csv(queue.drop(columns=["window", "tone_label", "reliability_band"])),
-        file_name="call_today.csv",
-        mime="text/csv",
-        help="Spreadsheet-safe CSV of today's ranked call list.",
+        queue.drop(columns=["window", "tone_label", "reliability_band"]),
+        "call_today.csv",
+        "Spreadsheet-safe CSV of today's ranked call list.",
     )
 
 
@@ -277,6 +286,19 @@ def call_today_tab(result: LedgerAnalysis, shop: str, msme: bool) -> None:
     render_reminder_drafter(queue, shop, msme)
 
 
+WATCH_COLUMNS = [
+    "window",
+    "days_info",
+    "lifecycle",
+    "customer",
+    "invoice_id",
+    "invoice_date",
+    "balance",
+    "age_days",
+    "disputed",
+]
+
+
 def msmed_tab(result: LedgerAnalysis) -> None:
     """Invoices approaching or past the 45-day limit."""
     st.subheader("45-day MSMED watch")
@@ -289,29 +311,19 @@ def msmed_tab(result: LedgerAnalysis) -> None:
         st.success("No open invoice is near the 45-day limit.")
         return
     watch["window"] = watch["msmed_status"].map(STATUS_LABEL)
-    watch["days_info"] = [
-        f"{left} day(s) left" if left >= 0 else f"{-left} day(s) past limit"
-        for left in watch["msmed_days_left"]
-    ]
+    left = watch["msmed_days_left"]
+    watch["days_info"] = np.where(
+        left >= 0, left.astype(str) + " day(s) left", (-left).astype(str) + " day(s) past limit"
+    )
     watch = watch.sort_values("msmed_days_left")
     st.dataframe(
-        watch[
-            [
-                "window",
-                "days_info",
-                "customer",
-                "invoice_id",
-                "invoice_date",
-                "balance",
-                "age_days",
-                "disputed",
-            ]
-        ],
+        watch[WATCH_COLUMNS],
         hide_index=True,
         width="stretch",
         column_config={
             "window": "Status",
             "days_info": "Days left / past",
+            "lifecycle": "Follow-up stage",
             "invoice_date": st.column_config.DateColumn("Invoice date", format="DD-MM-YYYY"),
             "balance": MONEY,
             "age_days": "Age (days)",
@@ -471,12 +483,11 @@ def data_quality_tab(result: LedgerAnalysis, is_sample: bool) -> None:
         if is_sample:
             st.info("The demo ledger contains deliberately broken rows to show how validation works.")
         st.dataframe(result.rejected, hide_index=True, width="stretch", column_config=REJECTED_LABELS)
-        st.download_button(
+        safe_download(
             "Download rows to fix (CSV)",
-            to_safe_csv(result.rejected),
-            file_name="rows_to_fix.csv",
-            mime="text/csv",
-            help="Fix these rows in your spreadsheet and upload again.",
+            result.rejected,
+            "rows_to_fix.csv",
+            "Fix these rows in your spreadsheet and upload again.",
         )
     if result.notes:
         st.subheader("Payment-matching notes")

@@ -10,7 +10,9 @@ from streamlit.testing.v1 import AppTest
 from src import config
 from src.ingest import LedgerSchemaError
 from src.insights import call_first, msmed_meter, spotlight, todays_plan
+from src.ledger import LIFECYCLE_STAGES
 from src.pipeline import analyse_ledger
+from src.scoring import choose_tone, next_action, priority_score
 from ui_style import reliability_badge, spotlight_html
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -32,6 +34,22 @@ def test_sample_ledger_end_to_end() -> None:
     assert any(line.startswith("🛑 Pause new credit") for line in result.plan)
     assert todays_plan(result.queue.iloc[0:0], result.status) == ["✅ No dues outstanding."]
     assert "Nothing is overdue" in call_first(result.queue.assign(priority=0.0))
+    # Vectorised decisions match the documented scalar rules row for row.
+    for row in result.queue.itertuples():
+        assert row.priority == pytest.approx(
+            priority_score(row.outstanding, row.days_overdue, row.reliability)
+        )
+        expected_tone = choose_tone(row.max_age_days, row.days_overdue, row.reliability)
+        assert row.tone == (expected_tone if row.outstanding > 0 else "none")
+        if row.outstanding > 0:
+            assert row.next_action == next_action(row.tone, row.max_age_days, row.days_overdue, True)
+    # Every bill has exactly one lifecycle stage; settled bills are never chased.
+    assert set(result.status["lifecycle"]) <= set(LIFECYCLE_STAGES)
+    assert (result.status.loc[~result.status["is_open"], "lifecycle"] == "Settled").all()
+    assert (
+        result.status.loc[result.status["is_open"] & result.status["disputed"], "lifecycle"]
+        == "Disputed — on hold"
+    ).all()
     # 45-day meter splits all open money into Safe / Watch / Breach bands.
     bands = msmed_meter(result.status)
     assert [b["label"] for b in bands] == ["Safe", "Watch", "MSMED breach"]

@@ -11,7 +11,7 @@ import requests
 
 from src import reminders
 from src.cashflow import forecast_inflows, simulate_recovery, weekly_inflows
-from src.exporting import neutralise_cell, to_safe_csv
+from src.exporting import neutralise_cell, to_safe_csv, try_safe_csv
 from src.reminders import (
     build_reminder,
     format_inr,
@@ -204,3 +204,10 @@ def test_safe_csv_keeps_numbers_and_plain_text() -> None:
     frame = pd.DataFrame({"name": ["=cmd", "Asha"], "amount": [-50.0, 10.0]})
     text = to_safe_csv(frame).decode("utf-8-sig")
     assert "'=cmd" in text and "-50.0" in text and "Asha" in text
+    assert try_safe_csv(frame) == to_safe_csv(frame)
+
+    class Broken:  # a cell that cannot be turned into text
+        def __str__(self) -> str:
+            raise ValueError("bad cell")
+
+    assert try_safe_csv(pd.DataFrame({"x": [Broken()]})) is None  # caller shows an error message
