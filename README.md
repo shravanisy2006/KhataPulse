@@ -172,10 +172,25 @@ udhaar-recovery-desk/
 ├── data/sample_ledger.csv     # fictional, deliberately messy demo ledger
 ├── scripts/generate_sample_data.py   # deterministic, tested demo-data generator
 ├── .streamlit/config.toml     # 5 MB upload cap, theme, telemetry off
+├── ruff.toml                  # lint, type-hint and format rules
 ├── requirements.txt / requirements-dev.txt
 ├── .env.example               # optional GEMINI_API_KEY (never commit .env)
 └── README.md
 ```
+
+### Requirement-to-module mapping
+
+| Requirement | Where it lives | Tested in |
+|---|---|---|
+| Messy CSV import, schema + type validation, quarantine | `src/ingest.py` | `tests/test_ingest.py` |
+| Payment matching, ageing buckets, 45-day MSMED window | `src/ledger.py` | `tests/test_ledger.py` |
+| Reliability score, priority, tone, cadence, stop-credit guardrail | `src/scoring.py` | `tests/test_scoring.py` |
+| 30-day cash-flow forecast and what-if simulator | `src/cashflow.py` | `tests/test_cashflow_reminders_export.py` |
+| English / Hindi / Marathi reminders, optional Gemini polish with fallback | `src/reminders.py` | `tests/test_cashflow_reminders_export.py` |
+| Formula-injection-safe CSV export | `src/exporting.py` | `tests/test_cashflow_reminders_export.py` |
+| End-to-end orchestration | `src/pipeline.py` | `tests/test_pipeline_app.py` |
+| Dashboard UI (tabs, labels, help text, offline notice) | `app.py` | `tests/test_pipeline_app.py` (Streamlit `AppTest`) |
+| Deterministic demo data | `scripts/generate_sample_data.py` | `tests/test_sample_data.py` |
 
 ## 7. How it works (usage)
 
@@ -196,10 +211,21 @@ python -m venv .venv
 # Windows: .venv\Scripts\activate     macOS/Linux: source .venv/bin/activate
 pip install -r requirements-dev.txt
 streamlit run app.py            # opens http://localhost:8501
-python -m pytest                # 111 tests
+python -m pytest                # 111 tests, no network needed (Gemini calls are mocked)
+ruff check .                    # lint + type-hint rules (config in ruff.toml)
+ruff format --check .           # formatting
 ```
-Optional AI polish: copy `.env.example` to `.env`, then set `GEMINI_API_KEY` in your shell
-environment before running. The app works fully without it.
+**Environment variables (all optional):**
+
+| Variable | Purpose | Default |
+|---|---|---|
+| `GEMINI_API_KEY` | Enables "Polish wording with AI" | not set: **offline template mode** |
+| `GEMINI_MODEL` | Gemini model name | `gemini-2.5-flash` |
+
+Without a key the app runs completely offline and shows an "Offline template mode" notice.
+With a key, polished text is used only if the exact ₹ amount and invoice number survive.
+Missing keys, HTTP errors (including 429 rate limits), timeouts (10 s) and altered facts all
+fall back to the template.
 
 ### Deploying (Streamlit Community Cloud)
 1. Push this repo (public, single `main` branch) to GitHub.
@@ -219,7 +245,9 @@ environment before running. The app works fully without it.
 - Small, single-purpose functions (none longer than ~35 lines), and every shipped feature, including the demo-data generator, is covered by tests.
 
 ## 10. Accessibility
-Statuses are shown with **text + icon**, never colour alone (⛔ Breached, ⚠️ Approaching, ✅ Within;
+Every input, selector, slider and download button has a visible label **and** `help=` tooltip
+text (checked by a headless `AppTest`). Fallback states are announced in plain language
+(offline template mode, rows set aside, demo rows that are deliberately broken). Statuses are shown with **text + icon**, never colour alone (⛔ Breached, ⚠️ Approaching, ✅ Within;
 STOP / CAUTION / OK). Every control is labelled, all controls are standard keyboard-operable
 Streamlit widgets, the layout is responsive, and the theme is high-contrast and light.
 
