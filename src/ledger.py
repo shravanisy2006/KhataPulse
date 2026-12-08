@@ -29,20 +29,58 @@ def _open_order(invoices: pd.DataFrame) -> list[str]:
     return ordered["invoice_id"].tolist()
 
 
-def _apply(
-    balance: dict[str, float],
-    records: list[tuple[str, pd.Timestamp, float]],
-    inv_id: str,
-    amount: float,
-    when: pd.Timestamp,
-) -> float:
-    """Apply up to `amount` to one invoice; return what is left over."""
-    used = min(amount, balance[inv_id])
-    if used <= _EPSILON:
+class _CustomerBook:
+    """Open balances for one customer and the rules for applying money to them."""
+
+    def __init__(self, invoices: pd.DataFrame, records: list[tuple[str, pd.Timestamp, float]]) -> None:
+        self.balance = dict(zip(invoices["invoice_id"], invoices["amount"].astype(float), strict=True))
+        self.issued = dict(zip(invoices["invoice_id"], invoices["invoice_date"], strict=True))
+        self.order = _open_order(invoices)
+        self.records = records
+
+    def apply(self, inv_id: str, amount: float, when: pd.Timestamp) -> float:
+        """Apply up to `amount` to one invoice; return what is left over."""
+        used = min(amount, self.balance[inv_id])
+        if used <= _EPSILON:
+            return amount
+        self.balance[inv_id] = round(self.balance[inv_id] - used, 2)
+        self.records.append((inv_id, when, round(used, 2)))
+        return round(amount - used, 2)
+
+    def apply_fifo(self, amount: float, when: pd.Timestamp, issued_by: pd.Timestamp | None) -> float:
+        """Apply to oldest-due open invoices (optionally only those issued by a date)."""
+        for inv_id in self.order:
+            if amount <= _EPSILON:
+                break
+            if issued_by is None or self.issued[inv_id] <= issued_by:
+                apply_on = when if issued_by is not None else self.issued[inv_id]
+                amount = self.apply(inv_id, amount, apply_on)
         return amount
-    balance[inv_id] = round(balance[inv_id] - used, 2)
-    records.append((inv_id, when, round(used, 2)))
-    return round(amount - used, 2)
+
+    def apply_payment(self, pay: tuple, customer: str, notes: list[str]) -> float:
+        """Rules 1-2 for one payment; returns any unapplied remainder."""
+        remaining = float(pay.amount)
+        if pay.invoice_id:
+            remaining = self.apply(pay.invoice_id, remaining, pay.payment_date)
+            if remaining > _EPSILON:
+                notes.append(
+                    f"Over-payment of ₹{remaining:,.2f} on {pay.invoice_id} ({customer}) "
+                    "moved to the oldest open invoices."
+                )
+        return self.apply_fifo(remaining, pay.payment_date, issued_by=pay.payment_date)
+
+
+def _allocate_customer(
+    customer: str, invoices: pd.DataFrame, payments: pd.DataFrame,
+    records: list[tuple[str, pd.Timestamp, float]], notes: list[str],
+) -> float:
+    """Allocate one customer's payments; return the unapplied advance."""
+    book = _CustomerBook(invoices, records)
+    credit = 0.0
+    for pay in payments.sort_values(["payment_date", "source_row"]).itertuples(index=False):
+        credit += max(book.apply_payment(pay, customer, notes), 0.0)
+    # Rule 3: leftover credit is adjusted against later invoices on their issue date.
+    return book.apply_fifo(credit, pd.NaT, issued_by=None)
 
 
 def allocate_payments(invoices: pd.DataFrame, payments: pd.DataFrame) -> AllocationResult:
@@ -58,37 +96,9 @@ def allocate_payments(invoices: pd.DataFrame, payments: pd.DataFrame) -> Allocat
     records: list[tuple[str, pd.Timestamp, float]] = []
     notes: list[str] = []
     advances: dict[str, float] = {}
-
     for customer, cust_inv in invoices.groupby("customer", sort=False):
-        balance = dict(zip(cust_inv["invoice_id"], cust_inv["amount"].astype(float), strict=True))
-        issued = dict(zip(cust_inv["invoice_id"], cust_inv["invoice_date"], strict=True))
-        order = _open_order(cust_inv)
-        cust_pay = payments[payments["customer"] == customer].sort_values(
-            ["payment_date", "source_row"]
-        )
-        credit = 0.0
-
-        for pay in cust_pay.itertuples(index=False):
-            remaining = float(pay.amount)
-            if pay.invoice_id:
-                remaining = _apply(balance, records, pay.invoice_id, remaining, pay.payment_date)
-                if remaining > _EPSILON:
-                    notes.append(
-                        f"Over-payment of ₹{remaining:,.2f} on {pay.invoice_id} ({customer}) "
-                        "moved to the oldest open invoices."
-                    )
-            for inv_id in order:
-                if remaining <= _EPSILON:
-                    break
-                if balance[inv_id] > _EPSILON and issued[inv_id] <= pay.payment_date:
-                    remaining = _apply(balance, records, inv_id, remaining, pay.payment_date)
-            credit += max(remaining, 0.0)
-
-        for inv_id in order:  # adjust advances against later invoices
-            if credit <= _EPSILON:
-                break
-            if balance[inv_id] > _EPSILON:
-                credit = _apply(balance, records, inv_id, credit, issued[inv_id])
+        cust_pay = payments[payments["customer"] == customer]
+        credit = _allocate_customer(str(customer), cust_inv, cust_pay, records, notes)
         if credit > _EPSILON:
             advances[str(customer)] = round(credit, 2)
             notes.append(f"{customer} has an unapplied advance of ₹{credit:,.2f}.")
