@@ -12,7 +12,13 @@ import requests
 from src import reminders
 from src.cashflow import forecast_inflows, simulate_recovery, weekly_inflows
 from src.exporting import neutralise_cell, to_safe_csv
-from src.reminders import build_reminder, format_inr, format_inr_short, polish_with_gemini
+from src.reminders import (
+    build_reminder,
+    format_inr,
+    format_inr_short,
+    polish_with_gemini,
+    whatsapp_link,
+)
 from src.scoring import reliability_scores
 from tests.conftest import AS_OF, status_from
 
@@ -115,7 +121,12 @@ def test_msmed_clause_only_when_registered() -> None:
     assert "MSMED" not in build_reminder(**kwargs, msme_registered=False)
 
 
-def test_reminder_strips_template_injection_and_bad_language() -> None:
+def test_reminder_safety_language_and_whatsapp_link() -> None:
+    link = whatsapp_link("Pay ₹1,000 & INV-1?", "9876543210")
+    assert link.startswith("https://wa.me/919876543210?text=")
+    assert "&" not in link.split("?text=")[1] and " " not in link  # message fully URL-encoded
+    assert whatsapp_link("hi", "12345") == "https://wa.me/?text=hi"  # invalid: user picks contact
+    assert whatsapp_link("hi") == "https://wa.me/?text=hi"
     text = build_reminder(
         customer="{shop}\x00Evil",
         amount=1,

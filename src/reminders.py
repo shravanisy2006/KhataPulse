@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import os
 import re
+from urllib.parse import quote
 
 import requests
 
@@ -133,6 +134,16 @@ def build_reminder(
         days=max(int(days_overdue), 0),
         act=templates["act"] if msme_registered else "",
     )
+
+
+def whatsapp_link(message: str, phone: str = "") -> str:
+    """wa.me link that opens WhatsApp with the message typed in; the owner still presses Send.
+
+    With a valid 10-digit Indian mobile the customer's chat opens directly; otherwise
+    WhatsApp asks which contact to send it to.
+    """
+    target = f"91{phone}" if re.fullmatch(r"[6-9]\d{9}", phone or "") else ""
+    return f"https://wa.me/{target}?text={quote(message, safe='')}"
 
 
 def gemini_configured() -> bool:
