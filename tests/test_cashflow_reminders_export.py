@@ -11,7 +11,7 @@ import requests
 from src import reminders
 from src.cashflow import forecast_inflows, simulate_recovery, weekly_inflows
 from src.exporting import neutralise_cell, to_safe_csv
-from src.reminders import build_reminder, format_inr, polish_with_gemini
+from src.reminders import build_reminder, format_inr, format_inr_short, polish_with_gemini
 from src.scoring import reliability_scores
 from tests.conftest import AS_OF, status_from
 
@@ -65,6 +65,15 @@ def test_what_if_rejects_bad_percent(forecast, pct):
 )
 def test_format_inr(value, text):
     assert format_inr(value) == text
+
+
+@pytest.mark.parametrize(
+    ("value", "text"),
+    [(950, "₹950"), (99999, "₹99,999"), (1043450, "₹10.43 L"), (25000000, "₹2.50 Cr"),
+     (-150000, "-₹1.50 L")],
+)
+def test_format_inr_short(value, text):
+    assert format_inr_short(value) == text
 
 
 @pytest.mark.parametrize("lang", ["en", "hi", "mr"])

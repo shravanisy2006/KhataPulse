@@ -88,6 +88,18 @@ def format_inr(amount: float) -> str:
     return f"-{text}" if amount < 0 else text
 
 
+def format_inr_short(amount: float) -> str:
+    """Compact rupees for headline metrics: 1043450 -> '₹10.43 L', 2.5e7 -> '₹2.50 Cr'."""
+    value = float(amount)
+    sign = "-" if value < 0 else ""
+    value = abs(value)
+    if value >= 1e7:
+        return f"{sign}₹{value / 1e7:.2f} Cr"
+    if value >= 1e5:
+        return f"{sign}₹{value / 1e5:.2f} L"
+    return f"{sign}₹{format_inr(round(value))}"
+
+
 def clean_text(value: str, max_len: int = _MAX_TEXT) -> str:
     """Strip control characters and braces (no template injection) and cap length."""
     text = re.sub(r"[\x00-\x1f\x7f{}]", "", str(value))

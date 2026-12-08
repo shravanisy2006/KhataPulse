@@ -19,6 +19,7 @@ from src.reminders import (
     build_reminder,
     clean_text,
     format_inr,
+    format_inr_short,
     gemini_configured,
     polish_with_gemini,
 )
@@ -78,11 +79,13 @@ def headline(result: LedgerAnalysis) -> None:
     overdue = open_inv[open_inv["days_overdue"] > 0]["balance"].sum()
     breached = open_inv[open_inv["msmed_status"] == "Breached"]["balance"].sum()
     cols = st.columns(5)
-    cols[0].metric("Total outstanding", f"₹{format_inr(open_inv['balance'].sum())}")
-    cols[1].metric("Overdue", f"₹{format_inr(overdue)}")
-    cols[2].metric("Past 45 days", f"₹{format_inr(breached)}")
-    cols[3].metric("Expected in 30 days", f"₹{format_inr(round(result.forecast['expected_amount'].sum()))}")
-    cols[4].metric("Rows needing a fix", f"{len(result.rejected)} of {result.total_rows}")
+    cols[0].metric("Total outstanding", format_inr_short(open_inv["balance"].sum()),
+                   help=f"₹{format_inr(open_inv['balance'].sum())}")
+    cols[1].metric("Overdue", format_inr_short(overdue), help=f"₹{format_inr(overdue)}")
+    cols[2].metric("Past 45 days", format_inr_short(breached), help=f"₹{format_inr(breached)}")
+    expected = round(result.forecast["expected_amount"].sum())
+    cols[3].metric("Expected in 30 days", format_inr_short(expected), help=f"₹{format_inr(expected)}")
+    cols[4].metric("Rows to fix", f"{len(result.rejected)} / {result.total_rows}")
 
 
 def call_today_tab(result: LedgerAnalysis, shop: str, msme: bool) -> None:
