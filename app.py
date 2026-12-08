@@ -2,8 +2,10 @@
 
 All business logic lives in `src/`; this file only collects inputs and renders.
 """
+
 from __future__ import annotations
 
+from dataclasses import dataclass
 from datetime import date
 from pathlib import Path
 
@@ -24,7 +26,7 @@ from src.reminders import (
     gemini_configured,
     polish_with_gemini,
 )
-from src.scoring import check_credit
+from src.scoring import CreditDecision, check_credit
 
 SAMPLE_PATH = Path(__file__).parent / "data" / "sample_ledger.csv"
 STATUS_LABEL = {"Breached": "⛔ Breached", "Approaching": "⚠️ Approaching", "Within": "✅ Within"}
@@ -40,37 +42,86 @@ def run_analysis(data: bytes, as_of: date, msme_registered: bool) -> LedgerAnaly
     return analyse_ledger(data, as_of, msme_registered)
 
 
-def sidebar() -> tuple[bytes | None, date, bool, str, float]:
-    """Collect all user inputs."""
+@dataclass(frozen=True)
+class Inputs:
+    """Everything the user chose in the sidebar."""
+
+    data: bytes | None
+    is_sample: bool
+    as_of: date
+    msme: bool
+    shop: str
+    base_limit: float
+
+
+UPLOAD = "Upload my CSV"
+
+
+def ledger_source() -> tuple[bytes | None, bool, date, str]:
+    """Sample or uploaded ledger; returns (bytes, is_sample, default as-of date, source)."""
     st.sidebar.header("1. Your ledger")
     source = st.sidebar.radio(
-        "Data source", ["Sample ledger (demo)", "Upload my CSV"], help="Try the demo first."
+        "Data source",
+        ["Sample ledger (demo)", UPLOAD],
+        help="Try the demo ledger first, or upload your own CSV exported from Excel or billing software.",
     )
     data: bytes | None = None
-    if source == "Upload my CSV":
-        upload = st.sidebar.file_uploader("Ledger CSV (max 5 MB)", type=["csv"])
+    if source == UPLOAD:
+        upload = st.sidebar.file_uploader(
+            "Ledger CSV (max 5 MB)",
+            type=["csv"],
+            help="One row per invoice or payment. Download the template below to see the columns.",
+        )
         data = upload.getvalue() if upload else None
         default_day = date.today()
     else:
         data = SAMPLE_PATH.read_bytes()
         default_day = config.SAMPLE_REFERENCE_DATE
     st.sidebar.download_button(
-        "Download CSV template (sample)", SAMPLE_PATH.read_bytes(),
-        file_name="udhaar_template.csv", mime="text/csv",
+        "Download CSV template (sample)",
+        SAMPLE_PATH.read_bytes(),
+        file_name="udhaar_template.csv",
+        mime="text/csv",
+        help="A sample ledger showing every supported column and format.",
     )
+    return data, source != UPLOAD, default_day, source
 
+
+def settings(default_day: date, source: str) -> tuple[date, str, bool, float]:
+    """As-of date, shop name, MSME status and standard credit limit."""
     st.sidebar.header("2. Settings")
-    as_of = st.sidebar.date_input("Calculate dues as of", value=default_day, key=f"asof-{source}")
-    shop = clean_text(st.sidebar.text_input("Your shop name", value="My Shop", max_chars=60))
+    as_of = st.sidebar.date_input(
+        "Calculate dues as of",
+        value=default_day,
+        key=f"asof-{source}",
+        help="Ageing, overdue days and the 45-day window are counted up to this date.",
+    )
+    shop = clean_text(
+        st.sidebar.text_input(
+            "Your shop name", value="My Shop", max_chars=60, help="Used to sign reminder messages."
+        )
+    )
     msme = st.sidebar.checkbox(
-        "I am a Udyam-registered micro/small enterprise", value=True,
+        "I am a Udyam-registered micro/small enterprise",
+        value=True,
         help="If ticked, final notices cite the 45-day rule of the MSMED Act, 2006.",
     )
     base_limit = st.sidebar.number_input(
-        "Standard credit limit per customer (₹)", min_value=1000, max_value=10_000_000,
-        value=100_000, step=5000,
+        "Standard credit limit per customer (₹)",
+        min_value=1000,
+        max_value=10_000_000,
+        value=100_000,
+        step=5000,
+        help="Base limit before adjusting for each customer's reliability (0.25× to 1.5×).",
     )
-    return data, as_of, msme, shop, float(base_limit)
+    return as_of, shop, msme, float(base_limit)
+
+
+def sidebar() -> Inputs:
+    """Collect all user inputs."""
+    data, is_sample, default_day, source = ledger_source()
+    as_of, shop, msme, base_limit = settings(default_day, source)
+    return Inputs(data, is_sample, as_of, msme, shop, base_limit)
 
 
 def headline(result: LedgerAnalysis) -> None:
@@ -80,8 +131,11 @@ def headline(result: LedgerAnalysis) -> None:
     overdue = open_inv[open_inv["days_overdue"] > 0]["balance"].sum()
     breached = open_inv[open_inv["msmed_status"] == "Breached"]["balance"].sum()
     cols = st.columns(5)
-    cols[0].metric("Total outstanding", format_inr_short(open_inv["balance"].sum()),
-                   help=f"₹{format_inr(open_inv['balance'].sum())}")
+    cols[0].metric(
+        "Total outstanding",
+        format_inr_short(open_inv["balance"].sum()),
+        help=f"₹{format_inr(open_inv['balance'].sum())}",
+    )
     cols[1].metric("Overdue", format_inr_short(overdue), help=f"₹{format_inr(overdue)}")
     cols[2].metric("Past 45 days", format_inr_short(breached), help=f"₹{format_inr(breached)}")
     expected = round(result.forecast["expected_amount"].sum())
@@ -95,10 +149,12 @@ QUEUE_COLUMN_CONFIG = {
     "outstanding": st.column_config.NumberColumn("Outstanding", format="₹ %.0f"),
     "days_overdue": "Days overdue",
     "reliability": st.column_config.ProgressColumn(
-        "Reliability (0–1)", min_value=0.0, max_value=1.0, format="%.2f"),
+        "Reliability (0–1)", min_value=0.0, max_value=1.0, format="%.2f"
+    ),
     "window": "45-day window",
     "priority_index": st.column_config.ProgressColumn(
-        "Priority (0–100)", min_value=0, max_value=100, format="%d"),
+        "Priority (0–100)", min_value=0, max_value=100, format="%d"
+    ),
     "tone_label": "Tone",
     "next_action": "Next action",
     "disputed_amount": st.column_config.NumberColumn("Disputed", format="₹ %.0f"),
@@ -111,29 +167,44 @@ def render_queue_table(queue: pd.DataFrame) -> None:
     queue["priority_index"] = (queue["priority"] / top * 100).round(0) if top > 0 else 0
     queue["window"] = queue["msmed_status"].map(STATUS_LABEL)
     queue["tone_label"] = queue["tone"].map(TONE_LABEL)
-    st.dataframe(queue[list(QUEUE_COLUMN_CONFIG)], hide_index=True, width="stretch",
-                 column_config=QUEUE_COLUMN_CONFIG)
+    st.dataframe(
+        queue[list(QUEUE_COLUMN_CONFIG)], hide_index=True, width="stretch", column_config=QUEUE_COLUMN_CONFIG
+    )
     st.download_button(
-        "Download call list (CSV)", to_safe_csv(queue.drop(columns=["window", "tone_label"])),
-        file_name="call_today.csv", mime="text/csv",
+        "Download call list (CSV)",
+        to_safe_csv(queue.drop(columns=["window", "tone_label"])),
+        file_name="call_today.csv",
+        mime="text/csv",
+        help="Spreadsheet-safe CSV of today's ranked call list.",
     )
 
 
 def reminder_for(row: pd.Series, language: str, shop: str, msme: bool) -> str:
     """Template reminder, replaced by a fact-checked AI version if the user asked for one."""
     message = build_reminder(
-        customer=row["customer"], amount=row["outstanding"], invoice_count=row["invoice_count"],
-        oldest_invoice=row["oldest_invoice"], days_overdue=row["days_overdue"], tone=row["tone"],
-        lang=LANGUAGES[language], shop=shop, msme_registered=msme,
+        customer=row["customer"],
+        amount=row["outstanding"],
+        invoice_count=row["invoice_count"],
+        oldest_invoice=row["oldest_invoice"],
+        days_overdue=row["days_overdue"],
+        tone=row["tone"],
+        lang=LANGUAGES[language],
+        shop=shop,
+        msme_registered=msme,
     )
     key = f"polished::{row['customer']}::{language}::{row['tone']}::{shop}::{msme}"
-    if st.button("✨ Polish wording with AI", disabled=not gemini_configured(),
-                 help="Needs GEMINI_API_KEY. Facts are verified; otherwise the template is kept."):
+    if st.button(
+        "✨ Polish wording with AI",
+        disabled=not gemini_configured(),
+        help="Needs GEMINI_API_KEY. Facts are verified; otherwise the template is kept.",
+    ):
         must_keep = [f"₹{format_inr(row['outstanding'])}", str(row["oldest_invoice"])]
         st.session_state[key] = polish_with_gemini(message, must_keep)
     if key in st.session_state:
         message, note = st.session_state[key]
         st.caption(note)
+    elif not gemini_configured():
+        st.caption("ℹ️ Offline template mode: no AI key is set, so verified templates are used.")
     return message
 
 
@@ -145,8 +216,12 @@ def render_reminder_drafter(queue: pd.DataFrame, shop: str, msme: bool) -> None:
         st.info("Only disputed amounts are open — resolve disputes first.")
         return
     left, right = st.columns(2)
-    customer = left.selectbox("Customer", chase["customer"].tolist())
-    language = right.selectbox("Language", list(LANGUAGES))
+    customer = left.selectbox(
+        "Customer", chase["customer"].tolist(), help="Customers with dues, highest priority first."
+    )
+    language = right.selectbox(
+        "Language", list(LANGUAGES), help="Reminder language: English, Hindi or Marathi."
+    )
     row = chase[chase["customer"] == customer].iloc[0]
     message = reminder_for(row, language, shop, msme)
     st.markdown(f"**Tone:** {TONE_LABEL[row['tone']]} · **Next action:** {row['next_action']}")
@@ -169,8 +244,10 @@ def call_today_tab(result: LedgerAnalysis, shop: str, msme: bool) -> None:
 def msmed_tab(result: LedgerAnalysis) -> None:
     """Invoices approaching or past the 45-day limit."""
     st.subheader("45-day MSMED watch")
-    st.caption(f"Approaching = day {config.MSMED_WARNING_START_DAY}–{config.MSMED_LIMIT_DAYS} "
-               f"since invoice; Breached = more than {config.MSMED_LIMIT_DAYS} days.")
+    st.caption(
+        f"Approaching = day {config.MSMED_WARNING_START_DAY}–{config.MSMED_LIMIT_DAYS} "
+        f"since invoice; Breached = more than {config.MSMED_LIMIT_DAYS} days."
+    )
     watch = result.status[result.status["msmed_status"].isin(["Approaching", "Breached"])].copy()
     if watch.empty:
         st.success("No open invoice is near the 45-day limit.")
@@ -182,38 +259,57 @@ def msmed_tab(result: LedgerAnalysis) -> None:
     ]
     watch = watch.sort_values("msmed_days_left")
     st.dataframe(
-        watch[["window", "days_info", "customer", "invoice_id", "invoice_date", "balance",
-               "age_days", "disputed"]],
-        hide_index=True, width="stretch",
-        column_config={"window": "Status", "days_info": "Days left / past",
-                       "invoice_date": st.column_config.DateColumn("Invoice date", format="DD-MM-YYYY"),
-                       "balance": MONEY, "age_days": "Age (days)"},
+        watch[
+            [
+                "window",
+                "days_info",
+                "customer",
+                "invoice_id",
+                "invoice_date",
+                "balance",
+                "age_days",
+                "disputed",
+            ]
+        ],
+        hide_index=True,
+        width="stretch",
+        column_config={
+            "window": "Status",
+            "days_info": "Days left / past",
+            "invoice_date": st.column_config.DateColumn("Invoice date", format="DD-MM-YYYY"),
+            "balance": MONEY,
+            "age_days": "Age (days)",
+        },
     )
 
 
-def credit_tab(result: LedgerAnalysis, base_limit: float) -> None:
-    """Stop-credit guardrail for a proposed new credit sale."""
-    st.subheader("Should I give more credit?")
-    st.caption("Limit = standard limit × (0.25 + 1.25 × reliability). Exposure = open dues + new order.")
-    new_label = "➕ New customer"
-    names = sorted(result.reliability["customer"].tolist())
+NEW_CUSTOMER = "➕ New customer"
+
+
+def credit_form(names: list[str]) -> tuple[str | None, float]:
+    """Ask for the customer and order amount; returns (customer, amount) once submitted."""
     with st.form("credit_check"):
-        choice = st.selectbox("Customer", names + [new_label])
-        new_name = st.text_input("New customer name (only if new)", max_chars=60)
-        amount = st.number_input("New credit order amount (₹)", min_value=1.0,
-                                 max_value=float(config.MAX_AMOUNT), value=25000.0, step=1000.0)
-        submitted = st.form_submit_button("Check credit")
-    if not submitted:
-        return
-    customer = clean_text(new_name) if choice == new_label else choice
-    if not customer:
-        st.error("Please enter the new customer's name.")
-        return
-    try:
-        decision = check_credit(customer, amount, base_limit, result.queue, result.reliability)
-    except ValueError as exc:
-        st.error(str(exc))
-        return
+        choice = st.selectbox(
+            "Customer", names + [NEW_CUSTOMER], help="Pick an existing customer or choose New customer."
+        )
+        new_name = st.text_input(
+            "New customer name (only if new)", max_chars=60, help="Leave blank for existing customers."
+        )
+        amount = st.number_input(
+            "New credit order amount (₹)",
+            min_value=1.0,
+            max_value=float(config.MAX_AMOUNT),
+            value=25000.0,
+            step=1000.0,
+            help="Value of the new sale you are about to give on credit.",
+        )
+        if not st.form_submit_button("Check credit"):
+            return None, amount
+    return (clean_text(new_name) if choice == NEW_CUSTOMER else choice), amount
+
+
+def show_credit_decision(decision: CreditDecision, customer: str) -> None:
+    """Verdict banner (text, not colour alone), key numbers and reasons."""
     show = {"STOP CREDIT": st.error, "CAUTION": st.warning, "OK TO EXTEND": st.success}
     show[decision.verdict](f"**{decision.verdict}** for {customer}")
     cols = st.columns(3)
@@ -224,59 +320,128 @@ def credit_tab(result: LedgerAnalysis, base_limit: float) -> None:
         st.markdown(f"- {reason}")
 
 
-def cashflow_tab(result: LedgerAnalysis) -> None:
-    """30-day forecast and what-if simulator."""
+def credit_tab(result: LedgerAnalysis, base_limit: float) -> None:
+    """Stop-credit guardrail for a proposed new credit sale."""
+    st.subheader("Should I give more credit?")
+    st.caption("Limit = standard limit × (0.25 + 1.25 × reliability). Exposure = open dues + new order.")
+    customer, amount = credit_form(sorted(result.reliability["customer"].tolist()))
+    if customer is None:
+        return
+    if not customer:
+        st.error("Please enter the new customer's name.")
+        return
+    try:
+        decision = check_credit(customer, amount, base_limit, result.queue, result.reliability)
+    except ValueError as exc:
+        st.error(str(exc))
+        return
+    show_credit_decision(decision, customer)
+
+
+def render_forecast(result: LedgerAnalysis) -> None:
+    """Expected inflow per week for the next 30 days."""
     st.subheader("Expected cash in the next 30 days")
-    st.caption("Expected = balance × reliability × age factor, landing on due date + the "
-               "customer's usual delay. Disputed bills are not counted.")
+    st.caption(
+        "Expected = balance × reliability × age factor, landing on due date + the "
+        "customer's usual delay. Disputed bills are not counted."
+    )
     weekly = weekly_inflows(result.forecast)
     if weekly.empty:
         st.info("No collections expected in the next 30 days.")
     else:
         st.bar_chart(weekly, y="expected_inflow", y_label="₹ expected", x_label="Week")
-        st.dataframe(weekly, width="stretch",
-                     column_config={"expected_inflow": st.column_config.NumberColumn(
-                         "Expected inflow", format="₹ %.0f")})
+        st.dataframe(
+            weekly,
+            width="stretch",
+            column_config={
+                "expected_inflow": st.column_config.NumberColumn("Expected inflow", format="₹ %.0f")
+            },
+        )
 
+
+def render_what_if(result: LedgerAnalysis) -> None:
+    """Sliders showing how much extra cash firmer follow-ups unlock."""
     st.subheader("What if I follow up harder?")
     left, right = st.columns(2)
-    pct_mid = left.slider("Recover this % of 31–45 day dues", 0, 100, 50, step=5)
-    pct_old = right.slider("Recover this % of dues older than 45 days", 0, 100, 30, step=5)
+    pct_mid = left.slider(
+        "Recover this % of 31–45 day dues",
+        0,
+        100,
+        50,
+        step=5,
+        help="Share of 31–45 day dues you expect to collect with firmer follow-ups.",
+    )
+    pct_old = right.slider(
+        "Recover this % of dues older than 45 days",
+        0,
+        100,
+        30,
+        step=5,
+        help="Share of dues older than 45 days you expect to collect with final notices.",
+    )
     sim = simulate_recovery(result.forecast, pct_mid, pct_old)
     cols = st.columns(3)
     cols[0].metric("Baseline (30 days)", f"₹{format_inr(round(sim.baseline))}")
-    cols[1].metric("With follow-ups", f"₹{format_inr(round(sim.scenario))}",
-                   delta=f"₹{format_inr(round(sim.uplift))} more")
+    cols[1].metric(
+        "With follow-ups",
+        f"₹{format_inr(round(sim.scenario))}",
+        delta=f"₹{format_inr(round(sim.uplift))} more",
+    )
     cols[2].metric("Extra cash unlocked", f"₹{format_inr(round(sim.uplift))}")
+
+
+def cashflow_tab(result: LedgerAnalysis) -> None:
+    """30-day forecast and what-if simulator."""
+    render_forecast(result)
+    render_what_if(result)
 
 
 def ageing_tab(result: LedgerAnalysis) -> None:
     """Bucket totals and the reliability table with reasons."""
     st.subheader("Ageing of open dues (days since invoice)")
     open_inv = result.status[result.status["is_open"]]
-    buckets = (open_inv.groupby("bucket")["balance"].sum()
-               .reindex(list(config.AGE_BUCKETS), fill_value=0.0).rename("outstanding").to_frame())
+    buckets = (
+        open_inv.groupby("bucket")["balance"]
+        .sum()
+        .reindex(list(config.AGE_BUCKETS), fill_value=0.0)
+        .rename("outstanding")
+        .to_frame()
+    )
     st.bar_chart(buckets, y="outstanding", y_label="₹ outstanding", x_label="Age bucket")
     st.subheader("Customer reliability (explainable)")
     st.dataframe(
         result.reliability.sort_values("reliability")[["customer", "reliability", "why"]],
-        hide_index=True, width="stretch",
-        column_config={"reliability": st.column_config.ProgressColumn(
-            "Reliability (0–1)", min_value=0.0, max_value=1.0, format="%.2f"),
-            "why": "How it was calculated"},
+        hide_index=True,
+        width="stretch",
+        column_config={
+            "reliability": st.column_config.ProgressColumn(
+                "Reliability (0–1)", min_value=0.0, max_value=1.0, format="%.2f"
+            ),
+            "why": "How it was calculated",
+        },
     )
 
 
-def data_quality_tab(result: LedgerAnalysis) -> None:
+REJECTED_LABELS = {"source_row": "Row #", "reason": "What to fix"}
+
+
+def data_quality_tab(result: LedgerAnalysis, is_sample: bool) -> None:
     """Quarantined rows and matching notes."""
     st.subheader("Rows that need fixing")
     if result.rejected.empty:
         st.success("Every row was valid.")
     else:
         st.warning(f"{len(result.rejected)} row(s) were set aside. Everything else was processed.")
-        st.dataframe(result.rejected, hide_index=True, width="stretch")
-        st.download_button("Download rows to fix (CSV)", to_safe_csv(result.rejected),
-                           file_name="rows_to_fix.csv", mime="text/csv")
+        if is_sample:
+            st.info("The demo ledger contains deliberately broken rows to show how validation works.")
+        st.dataframe(result.rejected, hide_index=True, width="stretch", column_config=REJECTED_LABELS)
+        st.download_button(
+            "Download rows to fix (CSV)",
+            to_safe_csv(result.rejected),
+            file_name="rows_to_fix.csv",
+            mime="text/csv",
+            help="Fix these rows in your spreadsheet and upload again.",
+        )
     if result.notes:
         st.subheader("Payment-matching notes")
         for note in result.notes:
@@ -291,37 +456,55 @@ def data_quality_tab(result: LedgerAnalysis) -> None:
         )
 
 
+TAB_NAMES = [
+    "📞 Call today",
+    "⏱️ 45-day watch",
+    "🛡️ Credit check",
+    "💰 Cash flow & what-if",
+    "📊 Ageing & reliability",
+    "🧾 Data quality",
+]
+
+
+def render_tabs(result: LedgerAnalysis, inputs: Inputs) -> None:
+    """One tab per job the owner does with the ledger."""
+    calls, watch, credit, cash, ageing, quality = st.tabs(TAB_NAMES)
+    with calls:
+        call_today_tab(result, inputs.shop, inputs.msme)
+    with watch:
+        msmed_tab(result)
+    with credit:
+        credit_tab(result, inputs.base_limit)
+    with cash:
+        cashflow_tab(result)
+    with ageing:
+        ageing_tab(result)
+    with quality:
+        data_quality_tab(result, inputs.is_sample)
+
+
 def main() -> None:
     st.title("📒 Udhaar Recovery Desk")
-    st.write("Know **who to call today**, protect the **45-day MSME payment window**, and "
-             "**stop risky credit** before it happens — from your existing credit ledger.")
-    data, as_of, msme, shop, base_limit = sidebar()
-    if data is None:
+    st.write(
+        "Know **who to call today**, protect the **45-day MSME payment window**, and "
+        "**stop risky credit** before it happens — from your existing credit ledger."
+    )
+    inputs = sidebar()
+    if inputs.data is None:
         st.info("Upload your ledger CSV in the sidebar, or switch to the sample ledger.")
         return
     try:
-        result = run_analysis(data, as_of, msme)
+        result = run_analysis(inputs.data, inputs.as_of, inputs.msme)
     except (LedgerSchemaError, ValueError) as exc:
         st.error(f"We couldn't use this file: {exc}")
         return
 
     headline(result)
-    tabs = st.tabs(["📞 Call today", "⏱️ 45-day watch", "🛡️ Credit check",
-                    "💰 Cash flow & what-if", "📊 Ageing & reliability", "🧾 Data quality"])
-    with tabs[0]:
-        call_today_tab(result, shop, msme)
-    with tabs[1]:
-        msmed_tab(result)
-    with tabs[2]:
-        credit_tab(result, base_limit)
-    with tabs[3]:
-        cashflow_tab(result)
-    with tabs[4]:
-        ageing_tab(result)
-    with tabs[5]:
-        data_quality_tab(result)
-    st.caption("Decision support only — not legal or financial advice. Your data stays in "
-               "this session and is not stored.")
+    render_tabs(result, inputs)
+    st.caption(
+        "Decision support only — not legal or financial advice. Your data stays in "
+        "this session and is not stored."
+    )
 
 
 main()
