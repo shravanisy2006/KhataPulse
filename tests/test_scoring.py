@@ -1,4 +1,5 @@
 """Reliability, priority, tone, cadence and credit guardrail tests."""
+
 from __future__ import annotations
 
 from datetime import timedelta
@@ -38,13 +39,13 @@ def _ledger() -> str:
 
 
 @pytest.fixture
-def scored():
+def scored() -> tuple[pd.DataFrame, pd.DataFrame]:
     status = status_from(_ledger())
     rel = reliability_scores(status)
     return status, rel
 
 
-def test_reliable_payer_scores_higher(scored):
+def test_reliable_payer_scores_higher(scored: tuple[pd.DataFrame, pd.DataFrame]) -> None:
     _, rel = scored
     by = rel.set_index("customer")["reliability"]
     assert by["Good"] == pytest.approx((4 * 1.0 + 2 * 0.5) / 6, abs=1e-3)  # 4 perfect invoices + prior
@@ -52,12 +53,12 @@ def test_reliable_payer_scores_higher(scored):
     assert by["Good"] > by["Bad"]
 
 
-def test_customer_without_evidence_gets_neutral_prior(scored):
+def test_customer_without_evidence_gets_neutral_prior(scored: tuple[pd.DataFrame, pd.DataFrame]) -> None:
     _, rel = scored
     assert rel.set_index("customer").loc["New", "reliability"] == config.PRIOR_SCORE
 
 
-def test_reliability_is_bounded(scored):
+def test_reliability_is_bounded(scored: tuple[pd.DataFrame, pd.DataFrame]) -> None:
     _, rel = scored
     assert rel["reliability"].between(0, 1).all()
     assert rel["why"].str.contains("based on").all()
@@ -65,29 +66,39 @@ def test_reliability_is_bounded(scored):
 
 @pytest.mark.parametrize(
     ("outstanding", "overdue", "rel", "expected"),
-    [(1000, 0, 0.2, 0.0), (1000, -5, 0.2, 0.0), (0, 10, 0.2, 0.0),
-     (1000, 10, 0.2, 8000.0), (1000, 10, 1.0, 500.0)],
+    [
+        (1000, 0, 0.2, 0.0),
+        (1000, -5, 0.2, 0.0),
+        (0, 10, 0.2, 0.0),
+        (1000, 10, 0.2, 8000.0),
+        (1000, 10, 1.0, 500.0),
+    ],
 )
-def test_priority_formula_and_floor(outstanding, overdue, rel, expected):
+def test_priority_formula_and_floor(outstanding: float, overdue: int, rel: float, expected: float) -> None:
     assert priority_score(outstanding, overdue, rel) == pytest.approx(expected)
 
 
 @pytest.mark.parametrize(
     ("age", "overdue", "rel", "tone"),
-    [(20, -5, 0.9, "none"), (35, 5, 0.9, "gentle"), (44, 16, 0.9, "firm"),
-     (35, 5, 0.3, "firm"), (46, 1, 0.9, "final")],
+    [
+        (20, -5, 0.9, "none"),
+        (35, 5, 0.9, "gentle"),
+        (44, 16, 0.9, "firm"),
+        (35, 5, 0.3, "firm"),
+        (46, 1, 0.9, "final"),
+    ],
 )
-def test_tone_rules(age, overdue, rel, tone):
+def test_tone_rules(age: int, overdue: int, rel: float, tone: str) -> None:
     assert choose_tone(age, overdue, rel) == tone
 
 
-def test_cadence_escalates_and_mentions_samadhaan_only_for_msme():
+def test_cadence_escalates_and_mentions_samadhaan_only_for_msme() -> None:
     assert "Samadhaan" in next_action("final", 70, 40, msme_registered=True)
     assert "Samadhaan" not in next_action("final", 70, 40, msme_registered=False)
     assert "45-day" in next_action("none", 40, -2, msme_registered=True)
 
 
-def test_queue_excludes_disputed_and_ranks_by_priority(scored):
+def test_queue_excludes_disputed_and_ranks_by_priority(scored: tuple[pd.DataFrame, pd.DataFrame]) -> None:
     status, rel = scored
     queue = build_call_queue(status, rel, pd.Series(dtype=float), msme_registered=True)
     bad = queue.set_index("customer").loc["Bad"]
@@ -98,12 +109,12 @@ def test_queue_excludes_disputed_and_ranks_by_priority(scored):
     assert queue.set_index("customer").loc["New", "tone"] == "none"
 
 
-def test_credit_limit_scales_with_reliability():
+def test_credit_limit_scales_with_reliability() -> None:
     assert credit_limit_for(0.0, 100000) == 25000
     assert credit_limit_for(1.0, 100000) == 150000
 
 
-def test_credit_guardrail_verdicts(scored):
+def test_credit_guardrail_verdicts(scored: tuple[pd.DataFrame, pd.DataFrame]) -> None:
     status, rel = scored
     queue = build_call_queue(status, rel, pd.Series(dtype=float), msme_registered=True)
     assert check_credit("Bad", 1000, 100000, queue, rel).verdict == "STOP CREDIT"
@@ -117,7 +128,9 @@ def test_credit_guardrail_verdicts(scored):
 
 
 @pytest.mark.parametrize("amount", [0, -10, float("nan"), float("inf")])
-def test_credit_guardrail_rejects_invalid_amount(scored, amount):
+def test_credit_guardrail_rejects_invalid_amount(
+    scored: tuple[pd.DataFrame, pd.DataFrame], amount: float
+) -> None:
     status, rel = scored
     queue = build_call_queue(status, rel, pd.Series(dtype=float), msme_registered=True)
     with pytest.raises(ValueError):
