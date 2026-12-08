@@ -37,9 +37,17 @@ MONEY = st.column_config.NumberColumn(format="₹ %.0f")
 st.set_page_config(page_title="KhataPulse — Udhaar Recovery Desk", page_icon="📒", layout="wide")
 
 
+# Bump when LedgerAnalysis gains or changes fields, so a redeploy never serves stale cached results.
+CACHE_VERSION = 2
+
+
 @st.cache_data(show_spinner="Reading your ledger…", max_entries=8)
-def run_analysis(data: bytes, as_of: date, msme_registered: bool) -> LedgerAnalysis:
-    """Cached wrapper so widget changes don't recompute the whole ledger."""
+def run_analysis(data: bytes, as_of: date, msme_registered: bool, version: int) -> LedgerAnalysis:
+    """Cached wrapper so widget changes don't recompute the whole ledger.
+
+    `version` is part of the cache key only; see CACHE_VERSION.
+    """
+    del version
     return analyse_ledger(data, as_of, msme_registered)
 
 
@@ -522,7 +530,7 @@ def main() -> None:
         st.info("Upload your ledger CSV in the sidebar, or switch to the sample ledger.")
         return
     try:
-        result = run_analysis(inputs.data, inputs.as_of, inputs.msme)
+        result = run_analysis(inputs.data, inputs.as_of, inputs.msme, CACHE_VERSION)
     except (LedgerSchemaError, ValueError) as exc:
         st.error(f"We couldn't use this file: {exc}")
         return
