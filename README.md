@@ -2,14 +2,25 @@
 
 [![CI](https://github.com/shravanisy2006/KhataPulse/actions/workflows/ci.yml/badge.svg)](https://github.com/shravanisy2006/KhataPulse/actions/workflows/ci.yml)
 
-**Live app:** https://YOUR-APP-NAME.streamlit.app  ← _replace after deploying_
+**Live app:** https://khatapulse.streamlit.app
 **Vertical:** Industries (business analytics · workflow automation · intelligent decision-making)
 **Hackathon:** Build Smarter Ecosystems (Hack2skill)
+
+> **Decide, don't just record.** Bookkeeping apps remember who owes you; KhataPulse tells you
+> who to call first, whose credit to pause, and which bills are about to cross the 45-day limit.
 
 KhataPulse turns a small business's messy credit ledger into a daily action plan.
 It shows **who to call today**, **which bills are approaching or past the 45-day MSME payment
 limit**, **whether to give a customer more credit**, and **how much cash will come in over the
 next 30 days**.
+
+### What KhataPulse refuses to do
+- **Never sends a message by itself.** WhatsApp opens with the text ready; the owner presses Send.
+- **Never lets AI change a fact.** Polished text is used only if the exact ₹ amount and invoice number survive.
+- **Never cites the MSMED Act where it doesn't apply.** Only for Udyam-registered sellers, and only past 45 days.
+- **Never guesses at broken data.** Bad rows are set aside with a plain reason, never silently "fixed".
+- **Never stores your ledger.** Everything is processed in your session and discarded.
+- **Never scores without showing why.** Every rank, score and credit verdict comes with its reason.
 
 ---
 
@@ -112,6 +123,10 @@ missing required columns.
 - `due_date = invoice_date + credit_days`; `days_overdue = as_of − due_date`
 - MSMED status: **Approaching** if 38 ≤ age ≤ 45, **Breached** if age > 45
 
+### 4.4b Follow-up lifecycle (one stage per bill, first match wins)
+`Settled` → `Disputed — on hold` → `MSMED breach` (age > 45) → `Overdue` → `Part-paid` → `Not yet due`.
+Computed with one vectorised `np.select` in `src/ledger.py` and shown in the 45-day watch.
+
 ### 4.5 Customer reliability score (0–1)
 ```
 raw   = 0.60 × (1 − min(avg_days_late, 90) / 90)
@@ -185,6 +200,7 @@ fall back to the template.
 ```
 KhataPulse/
 ├── app.py                     # Streamlit UI only (no business logic)
+├── ui_style.py                # theme CSS + small HTML cards (all user text escaped)
 ├── src/
 │   ├── config.py              # every threshold and weight in one place
 │   ├── ingest.py              # CSV reading, normalisation, validation, quarantine
@@ -219,6 +235,9 @@ KhataPulse/
 | Today's plan (prioritised actions) | `src/insights.py` | `tests/test_pipeline_app.py` |
 | One-click WhatsApp link (URL-encoded, validated number) | `src/reminders.py` | `tests/test_cashflow_reminders_export.py` |
 | End-to-end orchestration | `src/pipeline.py` | `tests/test_pipeline_app.py` |
+| Follow-up lifecycle stage per bill | `src/ledger.py` | `tests/test_pipeline_app.py` |
+| 45-day MSMED meter, #1-customer spotlight | `src/insights.py` | `tests/test_pipeline_app.py` |
+| Ledger-paper theme, HTML-escaped cards, reliability badges | `ui_style.py` | `tests/test_pipeline_app.py` |
 | Dashboard UI (tabs, labels, help text, offline notice) | `app.py` | `tests/test_pipeline_app.py` (Streamlit `AppTest`) |
 | Deterministic demo data | `scripts/generate_sample_data.py` | `tests/test_sample_data.py` |
 
@@ -272,6 +291,11 @@ fall back to the template.
 - Exported CSVs neutralise cells starting with `=`, `+`, `-`, `@`, tab or CR (formula injection).
 - User text is stripped of control characters and `{}` before it goes into messages (template injection).
 - Data is processed in memory for the session only. Nothing is stored.
+- Scoring, tone, next action and lifecycle are vectorised (`np.where` / `np.select`); the only
+  loop is payment allocation, which is sequential by nature (each payment changes the balances
+  the next one sees).
+- CSV exports go through `try_safe_csv`; if a table cannot be exported the UI shows a message
+  instead of crashing.
 - Pure, cached (`st.cache_data`) logic, kept separate from the UI. Lint-clean (ruff), type-hinted, with docstrings.
 - Small, single-purpose functions (none longer than ~35 lines), and every shipped feature, including the demo-data generator, is covered by tests.
 
