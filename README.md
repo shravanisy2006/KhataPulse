@@ -168,9 +168,9 @@ udhaar-recovery-desk/
 │   ├── reminders.py           # EN/HI/MR templates, ₹ formatting, safe Gemini polish
 │   ├── exporting.py           # CSV export with formula-injection protection
 │   └── pipeline.py            # end-to-end orchestration
-├── tests/                     # 102 pytest tests (unit + end-to-end + UI)
+├── tests/                     # 111 pytest tests (unit + end-to-end + UI + data generator)
 ├── data/sample_ledger.csv     # fictional, deliberately messy demo ledger
-├── scripts/generate_sample_data.py
+├── scripts/generate_sample_data.py   # deterministic, tested demo-data generator
 ├── .streamlit/config.toml     # 5 MB upload cap, theme, telemetry off
 ├── requirements.txt / requirements-dev.txt
 ├── .env.example               # optional GEMINI_API_KEY (never commit .env)
@@ -196,7 +196,7 @@ python -m venv .venv
 # Windows: .venv\Scripts\activate     macOS/Linux: source .venv/bin/activate
 pip install -r requirements-dev.txt
 streamlit run app.py            # opens http://localhost:8501
-python -m pytest                # 102 tests
+python -m pytest                # 111 tests
 ```
 Optional AI polish: copy `.env.example` to `.env`, then set `GEMINI_API_KEY` in your shell
 environment before running. The app works fully without it.
@@ -216,6 +216,7 @@ environment before running. The app works fully without it.
 - User text is stripped of control characters and `{}` before it goes into messages (template injection).
 - Data is processed in memory for the session only. Nothing is stored.
 - Pure, cached (`st.cache_data`) logic, kept separate from the UI. Lint-clean (ruff), type-hinted, with docstrings.
+- Small, single-purpose functions (none longer than ~35 lines), and every shipped feature, including the demo-data generator, is covered by tests.
 
 ## 10. Accessibility
 Statuses are shown with **text + icon**, never colour alone (⛔ Breached, ⚠️ Approaching, ✅ Within;
