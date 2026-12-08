@@ -6,6 +6,7 @@ from __future__ import annotations
 import math
 from dataclasses import dataclass, field
 
+import numpy as np
 import pandas as pd
 
 from src import config
@@ -58,11 +59,18 @@ def reliability_scores(status: pd.DataFrame) -> pd.DataFrame:
     """
     table = _behaviour_table(status)
     table["reliability"] = _shrunk_score(table)
-    table["why"] = [
-        f"Avg {row.avg_days_late:.0f} days late; {row.part_paid_ratio:.0%} part-paid; "
-        f"{row.disputed_ratio:.0%} disputed; based on {row.evidence_invoices} invoice(s)"
-        for row in table.itertuples()
-    ]
+    pct = lambda col: (table[col] * 100).round().astype(int).astype(str) + "%"  # noqa: E731
+    table["why"] = (
+        "Avg "
+        + table["avg_days_late"].round().astype(int).astype(str)
+        + " days late; "
+        + pct("part_paid_ratio")
+        + " part-paid; "
+        + pct("disputed_ratio")
+        + " disputed; based on "
+        + table["evidence_invoices"].astype(str)
+        + " invoice(s)"
+    )
     table.index.name = "customer"
     return table.reset_index()
 
@@ -153,18 +161,49 @@ def _dues_by_customer(open_inv: pd.DataFrame) -> pd.DataFrame:
     return dues
 
 
+def _vector_next_action(
+    tone: pd.Series, age: pd.Series, overdue: pd.Series, msme_registered: bool
+) -> np.ndarray:
+    """Vectorised twin of `next_action` (kept identical by tests)."""
+    escalate = "; consider MSME Samadhaan filing" if msme_registered else ""
+    not_due = "No action — due in " + overdue.abs().astype(str) + " day(s)"
+    near_limit = age.between(config.MSMED_WARNING_START_DAY, config.MSMED_LIMIT_DAYS)
+    return np.select(
+        [
+            (tone == "none") & near_limit,
+            tone == "none",
+            tone == "gentle",
+            tone == "firm",
+            age > config.ESCALATE_AFTER_AGE_DAYS,
+        ],
+        [
+            "Courtesy reminder now — 45-day limit is close",
+            not_due,
+            "Send gentle reminder; follow up in 7 days",
+            "Call within 2 days; reminder every 5 days",
+            f"Final notice now; pause new credit{escalate}",
+        ],
+        default="Call today; firm reminder every 3 days",
+    )
+
+
 def _add_decisions(queue: pd.DataFrame, msme_registered: bool) -> pd.DataFrame:
     """Priority, tone and next action for each customer row."""
-    rows = list(queue[["outstanding", "days_overdue", "max_age_days", "reliability"]].itertuples(index=False))
-    queue["priority"] = [priority_score(r.outstanding, r.days_overdue, r.reliability) for r in rows]
-    queue["tone"] = [
-        choose_tone(r.max_age_days, r.days_overdue, r.reliability) if r.outstanding > 0 else "none"
-        for r in rows
-    ]
-    queue["next_action"] = [
-        next_action(tone, r.max_age_days, r.days_overdue, msme_registered)
-        for tone, r in zip(queue["tone"], rows, strict=True)
-    ]
+    due, overdue = queue["outstanding"], queue["days_overdue"]
+    age, rel = queue["max_age_days"], queue["reliability"]
+    chase = (due > 0) & (overdue > 0)
+    risk = np.maximum(1.0 - rel, config.RISK_FLOOR)
+    queue["priority"] = np.where(chase, due * overdue * risk, 0.0).round(2)
+    queue["tone"] = np.select(
+        [
+            ~chase,
+            age > config.MSMED_LIMIT_DAYS,
+            (overdue > config.FIRM_AFTER_OVERDUE_DAYS) | (rel < config.LOW_RELIABILITY),
+        ],
+        ["none", "final", "firm"],
+        default="gentle",
+    )
+    queue["next_action"] = _vector_next_action(queue["tone"], age, overdue, msme_registered)
     only_disputed = (queue["outstanding"] <= 0) & (queue["disputed_amount"] > 0)
     queue.loc[only_disputed, "next_action"] = "Resolve the dispute before chasing payment"
     return queue

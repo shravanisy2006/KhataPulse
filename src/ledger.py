@@ -81,6 +81,7 @@ def _allocate_customer(
     """Allocate one customer's payments; return the unapplied advance."""
     book = _CustomerBook(invoices, records)
     credit = 0.0
+    # Sequential by nature: each payment changes the balances the next one sees.
     for pay in payments.sort_values(["payment_date", "source_row"]).itertuples(index=False):
         credit += max(book.apply_payment(pay, customer, notes), 0.0)
     # Rule 3: leftover credit is adjusted against later invoices on their issue date.
@@ -163,4 +164,24 @@ def build_invoice_status(invoices: pd.DataFrame, allocation: AllocationResult, a
     status["msmed_status"] = msmed_status(status["age_days"], is_open)
     status["msmed_days_left"] = config.MSMED_LIMIT_DAYS - status["age_days"]
     status["part_paid"] = (status["payment_count"] > 1) | (is_open & (status["paid"] > 0))
+    status["lifecycle"] = lifecycle_stage(status)
     return status
+
+
+LIFECYCLE_STAGES = ("Settled", "Disputed — on hold", "MSMED breach", "Overdue", "Part-paid", "Not yet due")
+
+
+def lifecycle_stage(status: pd.DataFrame) -> pd.Series:
+    """Follow-up stage of each bill, from first match: settled → disputed → breach → overdue …"""
+    stage = np.select(
+        [
+            ~status["is_open"],
+            status["disputed"],
+            status["age_days"] > config.MSMED_LIMIT_DAYS,
+            status["days_overdue"] > 0,
+            status["paid"] > 0,
+        ],
+        list(LIFECYCLE_STAGES[:-1]),
+        default=LIFECYCLE_STAGES[-1],
+    )
+    return pd.Series(stage, index=status.index)
