@@ -58,3 +58,51 @@ def todays_plan(queue: pd.DataFrame, status: pd.DataFrame) -> list[str]:
         return ["✅ No dues outstanding."]
     lines = [call_first(queue), crossing_soon(status), stop_credit(queue), disputes(queue)]
     return [line for line in lines if line]
+
+
+MSMED_BANDS = (
+    ("Safe", "✅", "0–30 days", ("0-30",)),
+    ("Watch", "⚠️", "31–45 days", ("31-45",)),
+    ("MSMED breach", "⛔", "45+ days", ("46-90", "90+")),
+)
+
+
+def msmed_meter(status: pd.DataFrame) -> list[dict[str, object]]:
+    """Open money in the Safe / Watch / Breach bands of the 45-day window (text + icon)."""
+    open_bills = status[status["is_open"]]
+    total = float(open_bills["balance"].sum()) or 1.0
+    bands = []
+    for label, icon, span, buckets in MSMED_BANDS:
+        rows = open_bills[open_bills["bucket"].isin(buckets)]
+        amount = float(rows["balance"].sum())
+        bands.append(
+            {
+                "label": label,
+                "icon": icon,
+                "span": span,
+                "bills": len(rows),
+                "amount": amount,
+                "share": amount / total,
+            }
+        )
+    return bands
+
+
+def spotlight(queue: pd.DataFrame, status: pd.DataFrame) -> dict[str, object] | None:
+    """The #1 customer as a raw ledger entry and what KhataPulse reads from it."""
+    due = queue[queue["priority"] > 0]
+    if due.empty:
+        return None
+    top = due.iloc[0]
+    bills = status[(status["customer"] == top["customer"]) & status["is_open"]]
+    return {
+        "customer": str(top["customer"]),
+        "pending": float(top["outstanding"]),
+        "age_days": int(top["max_age_days"]),
+        "part_payments": int(bills["part_paid"].sum()),
+        "open_bills": len(bills),
+        "rank": int(top["rank"]),
+        "window": str(top["msmed_status"]),
+        "tone": str(top["tone"]),
+        "next_action": str(top["next_action"]),
+    }
