@@ -1,4 +1,5 @@
 """End-to-end processing: raw CSV bytes -> every table the dashboard needs."""
+
 from __future__ import annotations
 
 from dataclasses import dataclass

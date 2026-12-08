@@ -1,4 +1,5 @@
 """30-day expected cash inflow and the what-if recovery simulator."""
+
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -8,6 +9,17 @@ import numpy as np
 import pandas as pd
 
 from src import config
+
+FORECAST_COLUMNS = [
+    "invoice_id",
+    "customer",
+    "bucket",
+    "balance",
+    "expected_date",
+    "probability",
+    "expected_amount",
+    "week",
+]
 
 
 def forecast_inflows(
@@ -40,10 +52,7 @@ def forecast_inflows(
     ).round(2)
     days_ahead = (open_inv["expected_date"] - today).dt.days
     open_inv["week"] = np.where(in_window, "Week " + ((days_ahead - 1) // 7 + 1).astype(str), "Later")
-    return open_inv[
-        ["invoice_id", "customer", "bucket", "balance", "expected_date",
-         "probability", "expected_amount", "week"]
-    ].reset_index(drop=True)
+    return open_inv[FORECAST_COLUMNS].reset_index(drop=True)
 
 
 def weekly_inflows(forecast: pd.DataFrame) -> pd.DataFrame:

@@ -1,4 +1,5 @@
 """Payment matching, invoice balances, ageing buckets and the 45-day MSMED window."""
+
 from __future__ import annotations
 
 from dataclasses import dataclass, field
@@ -71,8 +72,11 @@ class _CustomerBook:
 
 
 def _allocate_customer(
-    customer: str, invoices: pd.DataFrame, payments: pd.DataFrame,
-    records: list[tuple[str, pd.Timestamp, float]], notes: list[str],
+    customer: str,
+    invoices: pd.DataFrame,
+    payments: pd.DataFrame,
+    records: list[tuple[str, pd.Timestamp, float]],
+    notes: list[str],
 ) -> float:
     """Allocate one customer's payments; return the unapplied advance."""
     book = _CustomerBook(invoices, records)
@@ -115,9 +119,9 @@ def allocate_payments(invoices: pd.DataFrame, payments: pd.DataFrame) -> Allocat
 
 def age_bucket(age_days: pd.Series) -> pd.Series:
     """Map days-since-invoice to the 0-30 / 31-45 / 46-90 / 90+ buckets."""
-    return pd.cut(
-        age_days, bins=list(config.AGE_BUCKET_EDGES), labels=list(config.AGE_BUCKETS)
-    ).astype(object)
+    return pd.cut(age_days, bins=list(config.AGE_BUCKET_EDGES), labels=list(config.AGE_BUCKETS)).astype(
+        object
+    )
 
 
 def msmed_status(age_days: pd.Series, is_open: pd.Series) -> pd.Series:
@@ -132,9 +136,7 @@ def msmed_status(age_days: pd.Series, is_open: pd.Series) -> pd.Series:
     )
 
 
-def build_invoice_status(
-    invoices: pd.DataFrame, allocation: AllocationResult, as_of: date
-) -> pd.DataFrame:
+def build_invoice_status(invoices: pd.DataFrame, allocation: AllocationResult, as_of: date) -> pd.DataFrame:
     """One row per invoice with balance, due date, ageing and lateness facts."""
     today = pd.Timestamp(as_of)
     alloc = allocation.allocations

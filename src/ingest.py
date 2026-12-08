@@ -3,6 +3,7 @@
 Bad rows are never silently dropped and never crash the app: each one is moved
 to a quarantine table with a plain-language reason the shop owner can fix.
 """
+
 from __future__ import annotations
 
 import io
@@ -69,13 +70,9 @@ def read_csv_bytes(data: bytes) -> pd.DataFrame:
     try:
         text = data.decode("utf-8-sig")
     except UnicodeDecodeError as exc:
-        raise LedgerSchemaError(
-            "The file is not UTF-8. In Excel choose 'Save As > CSV UTF-8'."
-        ) from exc
+        raise LedgerSchemaError("The file is not UTF-8. In Excel choose 'Save As > CSV UTF-8'.") from exc
     try:
-        frame = pd.read_csv(
-            io.StringIO(text), dtype=str, keep_default_na=False, skipinitialspace=True
-        )
+        frame = pd.read_csv(io.StringIO(text), dtype=str, keep_default_na=False, skipinitialspace=True)
     except (pd.errors.ParserError, pd.errors.EmptyDataError) as exc:
         raise LedgerSchemaError(f"Could not read the CSV: {exc}") from exc
     if len(frame) > config.MAX_ROWS:
@@ -128,11 +125,7 @@ def parse_dates(values: pd.Series) -> pd.Series:
 
 def _clean_text(values: pd.Series) -> pd.Series:
     """Remove control characters and collapse whitespace."""
-    return (
-        values.str.replace(_CONTROL_CHARS, "", regex=True)
-        .str.replace(r"\s+", " ", regex=True)
-        .str.strip()
-    )
+    return values.str.replace(_CONTROL_CHARS, "", regex=True).str.replace(r"\s+", " ", regex=True).str.strip()
 
 
 class _Reasons:

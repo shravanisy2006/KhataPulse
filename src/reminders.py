@@ -4,6 +4,7 @@ The template is always the source of truth. AI wording is used only when an API
 key is configured AND the polished text still contains the exact amount and
 invoice number; otherwise the template is returned unchanged.
 """
+
 from __future__ import annotations
 
 import os
@@ -139,9 +140,7 @@ def gemini_configured() -> bool:
     return bool(os.getenv("GEMINI_API_KEY", "").strip())
 
 
-def polish_with_gemini(
-    text: str, must_keep: list[str], timeout: float = 10.0
-) -> tuple[str, str]:
+def polish_with_gemini(text: str, must_keep: list[str], timeout: float = 10.0) -> tuple[str, str]:
     """Return (message, note). Falls back to `text` on any problem."""
     api_key = os.getenv("GEMINI_API_KEY", "").strip()
     if not api_key:

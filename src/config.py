@@ -3,6 +3,7 @@
 Every threshold used by the decision logic lives here so the rules are easy to
 audit, explain and change without touching the algorithms.
 """
+
 from __future__ import annotations
 
 from datetime import date

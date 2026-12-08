@@ -1,4 +1,5 @@
 """Safe CSV export (neutralises spreadsheet formula injection)."""
+
 from __future__ import annotations
 
 import pandas as pd

@@ -4,6 +4,7 @@ Run from the project root:  python scripts/generate_sample_data.py
 Output is deterministic (fixed seed) and dated relative to SAMPLE_REFERENCE_DATE.
 All business names are fictional.
 """
+
 from __future__ import annotations
 
 import csv
@@ -68,12 +69,22 @@ class LedgerGenerator:
         invoice_id = f"INV-{self.inv_no:04d}"
         self.inv_no += 1
         row = {
-            "txn_type": "invoice", "invoice_id": invoice_id, "customer": name,
-            "date": self.fmt_date(issued), "amount": self.fmt_amount(amount),
-            "txn_id": "", "credit_days": str(credit_days), "disputed": "yes" if disputed else "no",
+            "txn_type": "invoice",
+            "invoice_id": invoice_id,
+            "customer": name,
+            "date": self.fmt_date(issued),
+            "amount": self.fmt_amount(amount),
+            "txn_id": "",
+            "credit_days": str(credit_days),
+            "disputed": "yes" if disputed else "no",
         }
-        facts = {"id": invoice_id, "issued": issued, "amount": amount,
-                 "credit_days": credit_days, "disputed": disputed}
+        facts = {
+            "id": invoice_id,
+            "issued": issued,
+            "amount": amount,
+            "credit_days": credit_days,
+            "disputed": disputed,
+        }
         return row, facts
 
     def payment_parts(self, amount: float, part_p: float) -> list[float]:
@@ -96,12 +107,18 @@ class LedgerGenerator:
                 break  # still unpaid as of today
             self.pay_ref += 1
             linked = self.rng.random() > 0.15  # some payments don't name an invoice
-            rows.append({
-                "txn_type": self.rng.choice(["payment", "Payment", "receipt"]),
-                "invoice_id": inv["id"] if linked else "", "customer": name,
-                "date": self.fmt_date(when), "amount": self.fmt_amount(part),
-                "txn_id": f"UPI{self.pay_ref}", "credit_days": "", "disputed": "",
-            })
+            rows.append(
+                {
+                    "txn_type": self.rng.choice(["payment", "Payment", "receipt"]),
+                    "invoice_id": inv["id"] if linked else "",
+                    "customer": name,
+                    "date": self.fmt_date(when),
+                    "amount": self.fmt_amount(part),
+                    "txn_id": f"UPI{self.pay_ref}",
+                    "credit_days": "",
+                    "disputed": "",
+                }
+            )
         return rows
 
     def clean_rows(self) -> list[dict[str, str]]:
@@ -116,8 +133,16 @@ class LedgerGenerator:
         return rows
 
 
-def _row(txn: str, inv: str, customer: str, day: str, amount: str,
-         ref: str = "", credit: str = "", disputed: str = "") -> dict[str, str]:
+def _row(
+    txn: str,
+    inv: str,
+    customer: str,
+    day: str,
+    amount: str,
+    ref: str = "",
+    credit: str = "",
+    disputed: str = "",
+) -> dict[str, str]:
     return dict(zip(FIELDS, [txn, inv, customer, day, amount, ref, credit, disputed], strict=True))
 
 

@@ -1,5 +1,6 @@
 """Customer reliability, the "Call Today" queue, reminder tone, follow-up cadence
 and the stop-credit guardrail."""
+
 from __future__ import annotations
 
 import math
@@ -105,9 +106,20 @@ def next_action(tone: str, max_age_days: int, days_overdue: int, msme_registered
 
 
 QUEUE_COLUMNS = [
-    "rank", "customer", "outstanding", "disputed_amount", "days_overdue", "max_age_days",
-    "invoice_count", "oldest_invoice", "msmed_status", "reliability", "priority", "tone",
-    "next_action", "advance",
+    "rank",
+    "customer",
+    "outstanding",
+    "disputed_amount",
+    "days_overdue",
+    "max_age_days",
+    "invoice_count",
+    "oldest_invoice",
+    "msmed_status",
+    "reliability",
+    "priority",
+    "tone",
+    "next_action",
+    "advance",
 ]
 
 
