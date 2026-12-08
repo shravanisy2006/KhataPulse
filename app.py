@@ -7,6 +7,7 @@ from __future__ import annotations
 from datetime import date
 from pathlib import Path
 
+import pandas as pd
 import streamlit as st
 
 from src import config
@@ -88,39 +89,56 @@ def headline(result: LedgerAnalysis) -> None:
     cols[4].metric("Rows to fix", f"{len(result.rejected)} / {result.total_rows}")
 
 
-def call_today_tab(result: LedgerAnalysis, shop: str, msme: bool) -> None:
-    """Ranked queue plus reminder drafting."""
-    queue = result.queue.copy()
-    st.subheader("Who to call today")
-    st.caption("Priority = outstanding × days overdue × (1 − reliability). Disputed bills are excluded.")
-    if queue.empty:
-        st.success("No dues outstanding. 🎉")
-        return
+QUEUE_COLUMN_CONFIG = {
+    "rank": "#",
+    "customer": "Customer",
+    "outstanding": st.column_config.NumberColumn("Outstanding", format="₹ %.0f"),
+    "days_overdue": "Days overdue",
+    "reliability": st.column_config.ProgressColumn(
+        "Reliability (0–1)", min_value=0.0, max_value=1.0, format="%.2f"),
+    "window": "45-day window",
+    "priority_index": st.column_config.ProgressColumn(
+        "Priority (0–100)", min_value=0, max_value=100, format="%d"),
+    "tone_label": "Tone",
+    "next_action": "Next action",
+    "disputed_amount": st.column_config.NumberColumn("Disputed", format="₹ %.0f"),
+}
+
+
+def render_queue_table(queue: pd.DataFrame) -> None:
+    """Ranked call list with readable labels and a safe CSV download."""
     top = queue["priority"].max()
     queue["priority_index"] = (queue["priority"] / top * 100).round(0) if top > 0 else 0
     queue["window"] = queue["msmed_status"].map(STATUS_LABEL)
     queue["tone_label"] = queue["tone"].map(TONE_LABEL)
-    st.dataframe(
-        queue[["rank", "customer", "outstanding", "days_overdue", "reliability", "window",
-               "priority_index", "tone_label", "next_action", "disputed_amount"]],
-        hide_index=True, width="stretch",
-        column_config={
-            "rank": "#", "customer": "Customer", "outstanding": st.column_config.NumberColumn(
-                "Outstanding", format="₹ %.0f"),
-            "days_overdue": "Days overdue",
-            "reliability": st.column_config.ProgressColumn(
-                "Reliability (0–1)", min_value=0.0, max_value=1.0, format="%.2f"),
-            "window": "45-day window", "priority_index": st.column_config.ProgressColumn(
-                "Priority (0–100)", min_value=0, max_value=100, format="%d"),
-            "tone_label": "Tone", "next_action": "Next action",
-            "disputed_amount": st.column_config.NumberColumn("Disputed", format="₹ %.0f"),
-        },
-    )
+    st.dataframe(queue[list(QUEUE_COLUMN_CONFIG)], hide_index=True, width="stretch",
+                 column_config=QUEUE_COLUMN_CONFIG)
     st.download_button(
         "Download call list (CSV)", to_safe_csv(queue.drop(columns=["window", "tone_label"])),
         file_name="call_today.csv", mime="text/csv",
     )
 
+
+def reminder_for(row: pd.Series, language: str, shop: str, msme: bool) -> str:
+    """Template reminder, replaced by a fact-checked AI version if the user asked for one."""
+    message = build_reminder(
+        customer=row["customer"], amount=row["outstanding"], invoice_count=row["invoice_count"],
+        oldest_invoice=row["oldest_invoice"], days_overdue=row["days_overdue"], tone=row["tone"],
+        lang=LANGUAGES[language], shop=shop, msme_registered=msme,
+    )
+    key = f"polished::{row['customer']}::{language}::{row['tone']}::{shop}::{msme}"
+    if st.button("✨ Polish wording with AI", disabled=not gemini_configured(),
+                 help="Needs GEMINI_API_KEY. Facts are verified; otherwise the template is kept."):
+        must_keep = [f"₹{format_inr(row['outstanding'])}", str(row["oldest_invoice"])]
+        st.session_state[key] = polish_with_gemini(message, must_keep)
+    if key in st.session_state:
+        message, note = st.session_state[key]
+        st.caption(note)
+    return message
+
+
+def render_reminder_drafter(queue: pd.DataFrame, shop: str, msme: bool) -> None:
+    """Pick a customer and language, then show a copy-ready reminder."""
     st.subheader("Draft a reminder")
     chase = queue[queue["outstanding"] > 0]
     if chase.empty:
@@ -130,22 +148,22 @@ def call_today_tab(result: LedgerAnalysis, shop: str, msme: bool) -> None:
     customer = left.selectbox("Customer", chase["customer"].tolist())
     language = right.selectbox("Language", list(LANGUAGES))
     row = chase[chase["customer"] == customer].iloc[0]
-    message = build_reminder(
-        customer=row["customer"], amount=row["outstanding"], invoice_count=row["invoice_count"],
-        oldest_invoice=row["oldest_invoice"], days_overdue=row["days_overdue"], tone=row["tone"],
-        lang=LANGUAGES[language], shop=shop, msme_registered=msme,
-    )
-    key = f"polished::{customer}::{language}::{row['tone']}::{shop}::{msme}"
-    if st.button("✨ Polish wording with AI", disabled=not gemini_configured(),
-                 help="Needs GEMINI_API_KEY. Facts are verified; otherwise the template is kept."):
-        must_keep = [f"₹{format_inr(row['outstanding'])}", str(row["oldest_invoice"])]
-        st.session_state[key] = polish_with_gemini(message, must_keep)
-    if key in st.session_state:
-        message, note = st.session_state[key]
-        st.caption(note)
+    message = reminder_for(row, language, shop, msme)
     st.markdown(f"**Tone:** {TONE_LABEL[row['tone']]} · **Next action:** {row['next_action']}")
     st.code(message, language=None, wrap_lines=True)
     st.caption("Use the copy icon at the top-right of the box to paste into WhatsApp or SMS.")
+
+
+def call_today_tab(result: LedgerAnalysis, shop: str, msme: bool) -> None:
+    """Ranked queue plus reminder drafting."""
+    st.subheader("Who to call today")
+    st.caption("Priority = outstanding × days overdue × (1 − reliability). Disputed bills are excluded.")
+    if result.queue.empty:
+        st.success("No dues outstanding. 🎉")
+        return
+    queue = result.queue.copy()
+    render_queue_table(queue)
+    render_reminder_drafter(queue, shop, msme)
 
 
 def msmed_tab(result: LedgerAnalysis) -> None:
