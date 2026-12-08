@@ -9,8 +9,9 @@ from streamlit.testing.v1 import AppTest
 
 from src import config
 from src.ingest import LedgerSchemaError
-from src.insights import call_first, todays_plan
+from src.insights import call_first, msmed_meter, spotlight, todays_plan
 from src.pipeline import analyse_ledger
+from ui_style import reliability_badge, spotlight_html
 
 ROOT = Path(__file__).resolve().parents[1]
 SAMPLE = (ROOT / "data" / "sample_ledger.csv").read_bytes()
@@ -31,6 +32,15 @@ def test_sample_ledger_end_to_end() -> None:
     assert any(line.startswith("🛑 Pause new credit") for line in result.plan)
     assert todays_plan(result.queue.iloc[0:0], result.status) == ["✅ No dues outstanding."]
     assert "Nothing is overdue" in call_first(result.queue.assign(priority=0.0))
+    # 45-day meter splits all open money into Safe / Watch / Breach bands.
+    bands = msmed_meter(result.status)
+    assert [b["label"] for b in bands] == ["Safe", "Watch", "MSMED breach"]
+    open_total = result.status.loc[result.status["is_open"], "balance"].sum()
+    assert sum(b["amount"] for b in bands) == pytest.approx(open_total)
+    # Spotlight is the #1 customer; no-one overdue means no spotlight.
+    top = spotlight(result.queue, result.status)
+    assert top is not None and top["customer"] == result.queue.iloc[0]["customer"] and top["rank"] == 1
+    assert spotlight(result.queue.assign(priority=0.0), result.status) is None
 
 
 def test_file_with_no_valid_invoices_raises() -> None:
@@ -64,6 +74,22 @@ def test_app_renders_all_tabs_without_errors(app: AppTest) -> None:
     assert any(s.value == "Today's plan" for s in app.subheader)
     assert any(c.value.startswith("Why #1:") for c in app.caption)
     assert len(app.get("link_button")) == 1
+    # Ledger-themed overview cards render; customer text is HTML-escaped (no injection).
+    assert any("45-day MSMED meter" in m.value for m in app.markdown)
+    assert any("Kacchi parchi" in m.value for m in app.markdown)
+    entry = {
+        "customer": "<script>x</script>",
+        "pending": 1.0,
+        "age_days": 50,
+        "part_payments": 0,
+        "rank": 1,
+        "window": "Breached",
+        "tone": "final",
+        "next_action": "<b>go</b>",
+    }
+    html = spotlight_html(entry)
+    assert "<script>" not in html and "&lt;script&gt;" in html and "&lt;b&gt;go" in html
+    assert [reliability_badge(x) for x in (0.9, 0.6, 0.2)] == ["🟢 Reliable", "🟡 Average", "🔴 Risky"]
     # Error/fix view explains the deliberately broken demo rows.
     assert any("set aside" in w.value for w in app.warning)
     assert any("deliberately broken" in i.value for i in app.info)
